@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>About Confidential Box</title>
+    <link rel="icon" type="image/png" href="/safe-box.png">
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+    <div class="window">
+        <header class="header">
+            <a class="logo" href="/">Confidential Box</a>
+            <nav class="nav">
+                <a class="btn ghost" href="/">Home</a>
+                <a class="btn ghost" href="/dashboard">Dashboard</a>
+            </nav>
+        </header>
+        <nav class="info-links" aria-label="Information sections">
+            <a href="#hardware">Hardware and Program</a>
+            <a href="#how-it-works">How does it work?</a>
+            <a href="#about">About Us</a>
+        </nav>
+        <main class="info-main">
+            <section class="info-section" id="hardware">
+                <p class="kicker">System components</p>
+                <h1>Hardware and Program</h1>
+                <p>The parcel box combines an ESP-01S controller, RFID reader, load cell, infrared parcel sensor, and door sensor. Its web dashboard displays reported box status, parcel events, and delivery activity.</p>
+            </section>
+            <section class="info-section" id="how-it-works">
+                <p class="kicker">Delivery flow</p>
+                <h1>How does it work?</h1>
+                <p>The controller reports door and parcel sensor readings to the web application. The system records delivery events and provides the latest reported status on the dashboard. Owner RFID cards and rider codes are used by the box to verify access. An owner can queue a remote unlock from the dashboard.</p>
+            </section>
+            <section class="info-section" id="about">
+                <p class="kicker">Project team</p>
+                <h1>About Us</h1>
+                <p>Confidential Box is an IoT-based smart parcel receiving system developed by the BSCPE 4C Hardware &amp; Software Team to support secure parcel handling and real-time delivery monitoring.</p>
+            </section>
+        </main>
+        <footer class="footer-note">Real-time delivery monitoring · pareceive.tech</footer>
+    </div>
+</body>
+</html>

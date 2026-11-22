@@ -82,8 +82,12 @@
             letter-spacing: 1px;
             flex-wrap: wrap;
         }
-        .nav-links span { cursor: pointer; transition: color 0.2s; }
-        .nav-links span:hover { color: var(--red); }
+        .nav-links .nav-item {
+            color: inherit;
+            text-decoration: none;
+            transition: color 0.2s;
+        }
+        .nav-links .nav-item:hover { color: var(--red); }
         .btn-login {
             background: var(--red);
             color: white;
@@ -101,6 +105,7 @@
         }
         .btn-login:hover { filter: brightness(1.08); }
         .btn-login:active { transform: scale(0.95); }
+        a.btn-login { text-decoration: none; color: white; }
 
         /* MAIN HERO AREA */
         .main-content {
@@ -474,10 +479,10 @@
                 Confidential Box
             </div>
             <div class="nav-links">
-                <span>Hardware and Program</span>
-                <span>How does it work?</span>
-                <span> About US!</span>
-                <button class="btn-login">LOG IN ↗</button>
+                <a class="nav-item" href="/hardware">Hardware and Program</a>
+                <a class="nav-item" href="/how-it-works">How does it work?</a>
+                <a class="nav-item" href="/about">About Us!</a>
+                <a class="btn-login" id="accountLink" href="/login">LOG IN ↗</a>
             </div>
         </div>
         
@@ -536,6 +541,18 @@
     </div>
 
     <script>
+        const accountLink = document.getElementById('accountLink');
+        fetch('/api/auth/status', { credentials: 'same-origin' })
+            .then(async (res) => {
+                if (!res.ok) return;
+                const data = await res.json();
+                if (!data.user) return;
+                accountLink.href = '/profile';
+                accountLink.textContent = data.user.name;
+                accountLink.setAttribute('aria-label', `${data.user.name}'s profile`);
+            })
+            .catch((error) => console.error('Could not load account status', error));
+
         const pointer = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
         const tags = Array.from(document.querySelectorAll('.tag'));
 

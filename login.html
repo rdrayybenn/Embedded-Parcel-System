@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Log in · Confidential Box</title>
+    <link rel="icon" type="image/png" href="/safe-box.png">
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+    <div class="window">
+        <header class="header">
+            <a class="logo" href="/">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><rect x="3" y="3" width="18" height="18"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="9" y1="21" x2="9" y2="9"></line></svg>
+                Confidential Box
+            </a>
+            <nav class="nav">
+                <a class="btn ghost" href="/register">Register</a>
+            </nav>
+        </header>
+        <main class="auth-main">
+            <form class="panel" id="form" data-endpoint="/api/auth/login">
+                <div class="panel-inner">
+                    <p class="kicker">Owner access</p>
+                    <h1>Log in</h1>
+                    <label>Email
+                        <input name="email" type="email" autocomplete="email" required maxlength="120">
+                    </label>
+                    <label>Password
+                        <input name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="72">
+                    </label>
+                    <p class="form-error" id="error" hidden></p>
+                    <button class="btn" type="submit">Log in</button>
+                    <p class="switch">New owner? <a href="/register">Create an account</a></p>
+                </div>
+            </form>
+        </main>
+    </div>
+    <script>
+        fetch('/api/auth/me', { credentials: 'same-origin' }).then((res) => {
+            if (res.ok) window.location.href = '/dashboard';
+        });
+
+        const form = document.getElementById('form');
+        const error = document.getElementById('error');
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            error.hidden = true;
+            const button = form.querySelector('button[type="submit"]');
+            button.disabled = true;
+            try {
+                const res = await fetch(form.dataset.endpoint, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        email: form.email.value,
+                        password: form.password.value,
+                    }),
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.error || 'Could not sign you in');
+                window.location.href = '/dashboard';
+            } catch (err) {
+                error.textContent = err.message;
+                error.hidden = false;
+                button.disabled = false;
+            }
+        });
+    </script>
+</body>
+</html>
