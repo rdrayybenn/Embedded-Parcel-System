@@ -1,52 +1,36 @@
-const http = require('http');
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
-const PORT = 8000;
+const root = __dirname;
+const envPath = path.join(root, '.env');
 
-http.createServer((request, response) => {
-    let filePath = '.' + request.url;
-    if (filePath === './') {
-        filePath = './index.html';
-    }
+if (!fs.existsSync(envPath)) {
+    const body = [
+        'PORT=8080',
+        'HOST=127.0.0.1',
+        `JWT_SECRET=${crypto.randomBytes(32).toString('hex')}`,
+        `HARDWARE_API_KEY=${crypto.randomBytes(24).toString('hex')}`,
+        'COOKIE_SECURE=',
+        'ALLOW_REGISTRATION=',
+        'DATABASE_PATH=./data/confidential-box.db',
+        '',
+    ].join('\n');
+    fs.writeFileSync(envPath, body, 'utf8');
+    console.log('Created .env with a new session secret and hardware API key.');
+    console.log('Copy HARDWARE_API_KEY into the ESP-01S sketch.');
+}
 
-    const extname = String(path.extname(filePath)).toLowerCase();
-    const mimeTypes = {
-        '.html': 'text/html',
-        '.js': 'text/javascript',
-        '.css': 'text/css',
-        '.json': 'application/json',
-        '.png': 'image/png',
-        '.jpg': 'image/jpg',
-        '.gif': 'image/gif',
-        '.svg': 'image/svg+xml',
-        '.wav': 'audio/wav',
-        '.mp4': 'video/mp4',
-        '.woff': 'application/font-woff',
-        '.ttf': 'application/font-ttf',
-        '.eot': 'application/vnd.ms-fontobject',
-        '.otf': 'application/font-otf',
-        '.wasm': 'application/wasm'
-    };
+require('dotenv').config({ path: envPath });
 
-    const contentType = mimeTypes[extname] || 'application/octet-stream';
+const { hardwareKey, jwtSecret } = require('./src/session');
+jwtSecret();
+hardwareKey();
 
-    fs.readFile(filePath, (error, content) => {
-        if (error) {
-            if(error.code == 'ENOENT') {
-                response.writeHead(404, { 'Content-Type': 'text/html' });
-                response.end('404 Not Found', 'utf-8');
-            }
-            else {
-                response.writeHead(500);
-                response.end('Sorry, check with the site admin for error: '+error.code+' ..\n');
-            }
-        }
-        else {
-            response.writeHead(200, { 'Content-Type': contentType });
-            response.end(content, 'utf-8');
-        }
-    });
-}).listen(PORT);
+const app = require('./src/app');
+const port = Number(process.env.PORT || 8080);
+const host = process.env.HOST || '127.0.0.1';
 
-console.log(`Server running at http://127.0.0.1:${PORT}/  or http://localhost:${PORT}/`);
+app.listen(port, host, () => {
+    console.log(`Confidential Box listening on http://${host}:${port}`);
+});
