@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Program | Confidential Box</title>
+    <link rel="icon" type="image/png" href="/safe-box.png">
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+    <div class="window">
+        <header class="header">
+            <a class="logo" href="/">Confidential Box</a>
+            <nav class="nav">
+                <a class="btn ghost" href="/">Home</a>
+                <a class="btn ghost" href="/dashboard">Dashboard</a>
+            </nav>
+        </header>
+        <nav class="info-links" aria-label="Information sections">
+            <a href="/hardware">Hardware</a>
+            <a href="/program" aria-current="page">Program</a>
+            <a href="/how-it-works">How does it work?</a>
+            <a href="/about">About Us</a>
+        </nav>
+        <main class="info-main">
+            <section class="info-section">
+                <p class="kicker">Software system</p>
+                <h1>Program</h1>
+                <p>The software combines an Express web server, SQLite database, browser dashboard, and controller communication API.</p>
+            </section>
+            <section class="info-grid">
+                <article class="info-card">
+                    <h2>ESP-01S Firmware</h2>
+                    <p>Reads connected hardware, sends status logs to the API, and polls the server for approved unlock commands.</p>
+                </article>
+                <article class="info-card">
+                    <h2>Web Dashboard</h2>
+                    <p>Shows the latest box state, rider OTP, parcel logs, owner RFID details, and remote unlock controls.</p>
+                </article>
+                <article class="info-card">
+                    <h2>Express Server</h2>
+                    <p>Provides authentication, dashboard data, hardware endpoints, page routing, and API validation.</p>
+                </article>
+                <article class="info-card">
+                    <h2>SQLite Database</h2>
+                    <p>Stores accounts, assigned RFID cards, parcel logs, rider codes, and pending device commands.</p>
+                </article>
+            </section>
+        </main>
+        <footer class="footer-note">Real-time delivery monitoring · pareceive.tech</footer>
+    </div>
+</body>
+</html>

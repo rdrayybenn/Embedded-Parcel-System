@@ -479,7 +479,8 @@
                 Confidential Box
             </div>
             <div class="nav-links">
-                <a class="nav-item" href="/hardware">Hardware and Program</a>
+                <a class="nav-item" href="/hardware">Hardware</a>
+                <a class="nav-item" href="/program">Program</a>
                 <a class="nav-item" href="/how-it-works">How does it work?</a>
                 <a class="nav-item" href="/about">About Us!</a>
                 <a class="btn-login" id="accountLink" href="/login">LOG IN ↗</a>
@@ -518,11 +519,11 @@
             <div class="footer-col col-2">
                 <div class="team-cluster">
                     <div class="avatars" aria-label="Team members">
-                        <div class="avatar is-active" data-name="Basa, Christian Khen ">BA</div>
-                        <div class="avatar" data-name="Carlos, Floyd Andrei">CA</div>
-                        <div class="avatar" data-name="Marquez, Ma. Luisa">MA</div>
-                        <div class="avatar" data-name="Paruli, Ashley Nichole">PA</div>
-                        <div class="avatar" data-name="Ventinilla, Ardie Raven">VE</div>
+                        <div class="avatar is-active" data-name="Basa, Christian Khen" data-role="Hardware Lead">BA</div>
+                        <div class="avatar" data-name="Carlos, Floyd Andrei" data-role="Structure and Design">CA</div>
+                        <div class="avatar" data-name="Marquez, Ma. Luisa" data-role="Quality Assurance">MA</div>
+                        <div class="avatar" data-name="Paruli, Ashley Nichole" data-role="Documentation Lead">PA</div>
+                        <div class="avatar" data-name="Ventinilla, Ardie Raven" data-role="Software">VE</div>
                     </div>
                     <div class="team-copy">
                         <div class="team-title">Hardware & Software Team</div>
@@ -651,7 +652,7 @@
             if (teamName && target) {
                 teamName.classList.remove('show');
                 setTimeout(() => {
-                    teamName.textContent = target.dataset.name || 'Member';
+                    teamName.textContent = `${target.dataset.name || 'Member'} — ${target.dataset.role || 'Team Member'}`;
                     teamName.classList.add('show');
                 }, 120);
             }

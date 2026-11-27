@@ -74,10 +74,11 @@ app.get('/profile', (req, res) => {
     }
     return sendPage(res, 'profile.html');
 });
-app.get('/information', (req, res) => sendPage(res, 'information.html'));
-app.get('/hardware', (req, res) => res.redirect('/information#hardware'));
-app.get('/how-it-works', (req, res) => res.redirect('/information#how-it-works'));
-app.get('/about', (req, res) => res.redirect('/information#about'));
+app.get('/information', (req, res) => res.redirect('/hardware'));
+app.get('/hardware', (req, res) => sendPage(res, 'hardware.html'));
+app.get('/program', (req, res) => sendPage(res, 'program.html'));
+app.get('/how-it-works', (req, res) => sendPage(res, 'how-it-works.html'));
+app.get('/about', (req, res) => sendPage(res, 'about.html'));
 app.get('/dashboard', (req, res) => {
     return sendPage(res, 'dashboard.html');
 });
@@ -85,6 +86,12 @@ app.get('/assets/app.css', (req, res) => {
     res.type('text/css');
     res.setHeader('Cache-Control', 'no-cache');
     res.sendFile(path.join(root, 'assets', 'app.css'));
+});
+app.get('/assets/hardware-master-pinout.png', (req, res) => {
+    res.sendFile(path.join(root, 'assets', 'hardware-master-pinout.png'));
+});
+app.get('/assets/hardware-slave-pinout.png', (req, res) => {
+    res.sendFile(path.join(root, 'assets', 'hardware-slave-pinout.png'));
 });
 app.get('/safe-box.png', (req, res) => {
     const file = path.join(root, 'safe-box.png');

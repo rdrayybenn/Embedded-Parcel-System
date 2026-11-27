@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>How It Works | Confidential Box</title>
+    <link rel="icon" type="image/png" href="/safe-box.png">
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+    <div class="window">
+        <header class="header">
+            <a class="logo" href="/">Confidential Box</a>
+            <nav class="nav">
+                <a class="btn ghost" href="/">Home</a>
+                <a class="btn ghost" href="/dashboard">Dashboard</a>
+            </nav>
+        </header>
+        <nav class="info-links" aria-label="Information sections">
+            <a href="/hardware">Hardware</a>
+            <a href="/program">Program</a>
+            <a href="/how-it-works" aria-current="page">How does it work?</a>
+            <a href="/about">About Us</a>
+        </nav>
+        <main class="info-main">
+            <section class="info-section">
+                <p class="kicker">Delivery flow</p>
+                <h1>How does it work?</h1>
+            </section>
+            <ol class="flow-list">
+                <li><strong>Arrival:</strong> A parcel rider gets a generated rider code or uses an approved access method.</li>
+                <li><strong>Authentication:</strong> The ESP-01S verifies rider access or a registered owner RFID card against the server.</li>
+                <li><strong>Unlock:</strong> Successful authentication allows the controller to activate the door lock.</li>
+                <li><strong>Detection:</strong> Door, infrared, and weight sensors report parcel and lock activity.</li>
+                <li><strong>Monitoring:</strong> The web server stores events and updates the dashboard with the latest box status.</li>
+                <li><strong>Remote control:</strong> An authenticated owner can queue a temporary unlock command from the dashboard.</li>
+            </ol>
+        </main>
+        <footer class="footer-note">Real-time delivery monitoring · pareceive.tech</footer>
+    </div>
+</body>
+</html>

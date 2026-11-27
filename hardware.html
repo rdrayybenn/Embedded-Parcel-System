@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hardware | Confidential Box</title>
+    <link rel="icon" type="image/png" href="/safe-box.png">
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+    <div class="window">
+        <header class="header">
+            <a class="logo" href="/">Confidential Box</a>
+            <nav class="nav">
+                <a class="btn ghost" href="/">Home</a>
+                <a class="btn ghost" href="/dashboard">Dashboard</a>
+            </nav>
+        </header>
+        <nav class="info-links" aria-label="Information sections">
+            <a href="/hardware" aria-current="page">Hardware</a>
+            <a href="/program">Program</a>
+            <a href="/how-it-works">How does it work?</a>
+            <a href="/about">About Us</a>
+        </nav>
+        <main class="info-main">
+            <section class="info-section">
+                <p class="kicker">Physical system</p>
+                <h1>Hardware</h1>
+                <p>The Confidential Box uses connected sensors and actuators to detect, authenticate, and report parcel activity.</p>
+            </section>
+            <section class="info-grid">
+                <article class="info-card">
+                    <h2>ESP-01S</h2>
+                    <p>Provides Wi-Fi connectivity and communicates sensor readings and unlock commands with the web server.</p>
+                </article>
+                <article class="info-card">
+                    <h2>RFID RC522</h2>
+                    <p>Reads owner cards and verifies that the presenting RFID UID is registered to the box owner.</p>
+                </article>
+                <article class="info-card">
+                    <h2>Load Cell</h2>
+                    <p>Measures parcel weight so the system can identify and record weight changes inside the box.</p>
+                </article>
+                <article class="info-card">
+                    <h2>IR Parcel Sensor</h2>
+                    <p>Detects whether an object is present inside the box and reports parcel status.</p>
+                </article>
+                <article class="info-card">
+                    <h2>Door Sensor</h2>
+                    <p>Reports whether the door is open or closed and helps record delivery and access events.</p>
+                </article>
+                <article class="info-card">
+                    <h2>Solenoid Lock</h2>
+                    <p>Controls physical door access after successful RFID, rider-code, or approved owner unlock actions.</p>
+                </article>
+            </section>
+            <section class="info-section">
+                <p class="kicker">Wiring reference</p>
+                <h2>Arduino Pro Mini Pinouts</h2>
+                <div class="info-grid pinout-grid">
+                    <figure class="pinout-figure">
+                        <img src="/assets/hardware-master-pinout.png" alt="Pinout table for the Master Arduino Pro Mini, 3.3 volts at 8 megahertz" loading="lazy">
+                        <figcaption>Master MCU · Arduino Pro Mini (3.3V / 8MHz)</figcaption>
+                    </figure>
+                    <figure class="pinout-figure">
+                        <img src="/assets/hardware-slave-pinout.png" alt="Pinout table for the Slave Arduino Pro Mini, 5 volts at 16 megahertz" loading="lazy">
+                        <figcaption>Slave MCU · Arduino Pro Mini (5V / 16MHz)</figcaption>
+                    </figure>
+                </div>
+            </section>
+        </main>
+        <footer class="footer-note">Real-time delivery monitoring · pareceive.tech</footer>
+    </div>
+</body>
+</html>

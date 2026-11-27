@@ -15,26 +15,65 @@
             <nav class="nav">
                 <a class="btn ghost" href="/dashboard">Dashboard</a>
                 <a class="btn ghost" href="/">Home</a>
+                <button class="btn" id="logout" type="button">Log out</button>
             </nav>
         </header>
-        <main class="auth-main">
-            <section class="panel" aria-labelledby="profileTitle">
-                <div class="panel-inner">
-                    <p class="kicker">Account</p>
+        <main class="profile-main">
+            <section class="profile-hero" aria-labelledby="profileTitle">
+                <div class="profile-avatar" role="img" aria-label="Profile picture placeholder">
+                    <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+                        <circle cx="32" cy="22" r="11"></circle>
+                        <path d="M11 56c1.8-11.2 9.5-17 21-17s19.2 5.8 21 17"></path>
+                    </svg>
+                </div>
+                <div class="profile-intro">
+                    <p class="kicker">Account overview</p>
                     <h1 id="profileTitle">My Profile</h1>
-                    <p class="hint" id="profileStatus" role="status">Loading profile…</p>
-                    <dl class="profile-details" id="profileDetails" hidden>
-                        <div><dt>Name</dt><dd id="profileName"></dd></div>
-                        <div><dt>Email</dt><dd id="profileEmail"></dd></div>
-                        <div><dt>Owner RFID</dt><dd id="profileRfid"></dd></div>
-                        <div><dt>Account created</dt><dd id="profileCreated"></dd></div>
-                    </dl>
+                    <p class="profile-lede">Your owner account details and connected access card.</p>
                 </div>
             </section>
+            <p class="profile-status" id="profileStatus" role="status">Loading profile…</p>
+            <section class="profile-panel" aria-label="Account details">
+                <div class="profile-panel-heading">
+                    <div>
+                        <p class="kicker">Personal information</p>
+                        <h2>Account details</h2>
+                    </div>
+                    <span class="account-badge"><span aria-hidden="true"></span> Owner account</span>
+                </div>
+                <dl class="profile-details" id="profileDetails" hidden>
+                    <div><dt>Name</dt><dd id="profileName"></dd></div>
+                    <div><dt>Email</dt><dd id="profileEmail"></dd></div>
+                    <div><dt>Owner RFID</dt><dd id="profileRfid"></dd></div>
+                    <div><dt>Account created</dt><dd id="profileCreated"></dd></div>
+                </dl>
+            </section>
+            <aside class="profile-note">
+                <span class="profile-note-mark" aria-hidden="true">i</span>
+                <p>Your RFID card is used to identify authorized owner access. You can update or clear its registered UID from the dashboard.</p>
+                <a href="/dashboard">Go to dashboard <span aria-hidden="true">↗</span></a>
+            </aside>
         </main>
     </div>
     <script>
         const status = document.getElementById('profileStatus');
+        const logoutButton = document.getElementById('logout');
+
+        logoutButton.addEventListener('click', async () => {
+            logoutButton.disabled = true;
+            try {
+                const res = await fetch('/api/auth/logout', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                });
+                if (!res.ok) throw new Error('Could not log out. Please try again.');
+                window.location.replace('/');
+            } catch (error) {
+                status.textContent = error.message;
+                status.hidden = false;
+                logoutButton.disabled = false;
+            }
+        });
 
         fetch('/api/auth/me', { credentials: 'same-origin' })
             .then(async (res) => {

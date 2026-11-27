@@ -29,7 +29,16 @@
                         <input name="email" type="email" autocomplete="email" required maxlength="120">
                     </label>
                     <label>Password
-                        <input name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="72">
+                        <span class="password-field">
+                            <input id="password" name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="72">
+                            <button class="password-toggle" id="togglePassword" type="button" aria-label="Show password" aria-controls="password" aria-pressed="false">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                                    <path d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z"></path>
+                                    <circle cx="12" cy="12" r="2.5"></circle>
+                                </svg>
+                                <span id="togglePasswordLabel">Show</span>
+                            </button>
+                        </span>
                     </label>
                     <p class="form-error" id="error" hidden></p>
                     <button class="btn" type="submit">Log in</button>
@@ -45,6 +54,17 @@
 
         const form = document.getElementById('form');
         const error = document.getElementById('error');
+        const password = document.getElementById('password');
+        const togglePassword = document.getElementById('togglePassword');
+        const togglePasswordLabel = document.getElementById('togglePasswordLabel');
+        togglePassword.addEventListener('click', () => {
+            const isVisible = password.type === 'text';
+            password.type = isVisible ? 'password' : 'text';
+            togglePasswordLabel.textContent = isVisible ? 'Show' : 'Hide';
+            togglePassword.setAttribute('aria-label', isVisible ? 'Show password' : 'Hide password');
+            togglePassword.setAttribute('aria-pressed', String(!isVisible));
+        });
+
         form.addEventListener('submit', async (event) => {
             event.preventDefault();
             error.hidden = true;
