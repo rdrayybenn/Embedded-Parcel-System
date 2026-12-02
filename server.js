@@ -14,11 +14,13 @@ if (!fs.existsSync(envPath)) {
         'COOKIE_SECURE=',
         'ALLOW_REGISTRATION=',
         'DATABASE_PATH=./data/confidential-box.db',
+        'DEVICE_ID=parcel-box-1',
+        'DEVICE_STALE_AFTER_MS=30000',
         '',
     ].join('\n');
     fs.writeFileSync(envPath, body, 'utf8');
     console.log('Created .env with a new session secret and hardware API key.');
-    console.log('Copy HARDWARE_API_KEY into the ESP-01S sketch.');
+    console.log('Provision HARDWARE_API_KEY securely on the ESP32 device.');
 }
 
 require('dotenv').config({ path: envPath });

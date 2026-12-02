@@ -31,12 +31,16 @@
             </section>
             <section class="info-grid">
                 <article class="info-card">
-                    <h2>ESP-01S</h2>
-                    <p>Provides Wi-Fi connectivity and communicates sensor readings and unlock commands with the web server.</p>
+                    <h2>ESP32 controller</h2>
+                    <p>Owns access security and the lock state machine, connects to the web API over Wi-Fi, and forwards sensor updates without blocking lock control.</p>
+                </article>
+                <article class="info-card">
+                    <h2>Arduino Uno</h2>
+                    <p>Handles the keypad, display, and sensor interface, then forwards keypad entries and wake signals to the ESP32.</p>
                 </article>
                 <article class="info-card">
                     <h2>RFID RC522</h2>
-                    <p>Reads owner cards and verifies that the presenting RFID UID is registered to the box owner.</p>
+                    <p>Reads owner cards for local verification by the ESP32.</p>
                 </article>
                 <article class="info-card">
                     <h2>Load Cell</h2>
@@ -56,18 +60,9 @@
                 </article>
             </section>
             <section class="info-section">
-                <p class="kicker">Wiring reference</p>
-                <h2>Arduino Pro Mini Pinouts</h2>
-                <div class="info-grid pinout-grid">
-                    <figure class="pinout-figure">
-                        <img src="/assets/hardware-master-pinout.png" alt="Pinout table for the Master Arduino Pro Mini, 3.3 volts at 8 megahertz" loading="lazy">
-                        <figcaption>Master MCU · Arduino Pro Mini (3.3V / 8MHz)</figcaption>
-                    </figure>
-                    <figure class="pinout-figure">
-                        <img src="/assets/hardware-slave-pinout.png" alt="Pinout table for the Slave Arduino Pro Mini, 5 volts at 16 megahertz" loading="lazy">
-                        <figcaption>Slave MCU · Arduino Pro Mini (5V / 16MHz)</figcaption>
-                    </figure>
-                </div>
+                <p class="kicker">Controller link</p>
+                <h2>Uno ↔ ESP32</h2>
+                <p>ESP32 GPIO15 provides the Uno wake pulse; UART2 TX on GPIO17 connects to Uno D4, and UART2 RX on GPIO16 receives Uno D7 through a 1kΩ/2kΩ voltage divider.</p>
             </section>
         </main>
         <footer class="footer-note">Real-time delivery monitoring · pareceive.tech</footer>

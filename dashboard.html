@@ -22,6 +22,7 @@
             </nav>
         </header>
 
+        <p class="hint" id="deviceStatus" role="status">Waiting for box connection</p>
         <section class="cards" aria-label="Live status">
             <article class="card" id="doorCard">
                 <p class="kicker">Reed switch</p>
@@ -57,7 +58,7 @@
                     <button class="btn" type="submit">Save card</button>
                     <button class="btn ghost" id="clearRfid" type="button">Clear</button>
                 </div>
-                <p class="hint" id="rfidHint">The ESP-01S receives this UID on its next command poll.</p>
+                <p class="hint" id="rfidHint">The ESP32 receives this UID on its next command poll.</p>
             </form>
             <div class="control">
                 <h3>Remote unlock</h3>
@@ -164,6 +165,12 @@
 
         function paintStatus(data) {
             const state = data.state || {};
+            const device = data.device || {};
+            document.getElementById('deviceStatus').textContent = device.online
+                ? `Box online · Last contact ${fmt(device.last_seen)}${device.firmware_version ? ` · Firmware ${device.firmware_version}` : ''}`
+                : device.last_seen
+                    ? `Box offline · Last contact ${fmt(device.last_seen)}`
+                    : 'Waiting for the box to report telemetry';
             document.getElementById('doorValue').textContent = state.lock_label || 'Unknown';
             document.getElementById('doorSub').textContent = state.updated_at
                 ? `Updated ${fmt(state.updated_at)}`
@@ -197,14 +204,26 @@
 
             const unlock = document.getElementById('unlock');
             const unlockHint = document.getElementById('unlockHint');
+            const remoteUnlock = data.remote_unlock;
             if (data.pending_unlock) {
-                unlock.textContent = 'Unlock queued';
+                const received = data.pending_unlock.status === 'RECEIVED';
+                unlock.textContent = received ? 'Unlock received' : 'Unlock queued';
                 unlock.disabled = true;
-                unlockHint.textContent = `The box must poll before ${fmt(data.pending_unlock.expires_at)}.`;
+                unlockHint.textContent = received
+                    ? `Waiting for the box result. Expires ${fmt(data.pending_unlock.expires_at)}.`
+                    : `The box must poll before ${fmt(data.pending_unlock.expires_at)}.`;
             } else {
                 unlock.textContent = 'Unlock box';
                 unlock.disabled = false;
-                unlockHint.textContent = 'Queues a one-shot UNLOCK. The box must poll within 2 minutes.';
+                if (remoteUnlock?.status === 'EXECUTED') {
+                    unlockHint.textContent = `Last unlock executed ${fmt(remoteUnlock.reported_at)}.`;
+                } else if (remoteUnlock?.status === 'FAILED') {
+                    unlockHint.textContent = `Last unlock failed${remoteUnlock.detail ? `: ${remoteUnlock.detail}` : '.'}`;
+                } else if (remoteUnlock?.status === 'EXPIRED') {
+                    unlockHint.textContent = `Last unlock expired ${fmt(remoteUnlock.created_at)}.`;
+                } else {
+                    unlockHint.textContent = 'Queues a one-shot UNLOCK. The box must poll within 2 minutes.';
+                }
             }
 
             if (data.user) {
@@ -214,7 +233,7 @@
                 const cards = (data.rfid_cards || []).map((card) => `${card.assigned_rfid_uid} · ${card.name}`);
                 document.getElementById('rfidHint').textContent = cards.length
                     ? `Authorized on the next poll: ${cards.join(', ')}`
-                    : 'The ESP-01S receives this UID on its next command poll.';
+                    : 'The ESP32 receives this UID on its next command poll.';
             } else {
                 document.getElementById('who').textContent = 'Guest';
                 document.getElementById('logout').textContent = 'Log in';
@@ -267,19 +286,23 @@
         document.getElementById('filters').addEventListener('submit', (event) => {
             event.preventDefault();
             view.page = 1;
-            load().catch((err) => { document.getElementById('unlockHint').textContent = err.message; });
+            load().catch(showLoadError);
         });
+
+        function showLoadError(error) {
+            document.getElementById('deviceStatus').textContent = `Dashboard refresh failed: ${error.message}`;
+        }
 
         document.getElementById('prev').addEventListener('click', () => {
             if (view.page > 1) {
                 view.page -= 1;
-                load();
+                load().catch(showLoadError);
             }
         });
         document.getElementById('next').addEventListener('click', () => {
             if (view.page < view.pages) {
                 view.page += 1;
-                load();
+                load().catch(showLoadError);
             }
         });
 
@@ -293,7 +316,10 @@
                 window.location.href = '/login';
                 return;
             }
-            if (!res.ok) return;
+            if (!res.ok) {
+                document.getElementById('deviceStatus').textContent = 'Could not export logs.';
+                return;
+            }
             const blob = await res.blob();
             const url = URL.createObjectURL(blob);
             const link = document.createElement('a');
@@ -321,7 +347,7 @@
             hint.textContent = data.user.assigned_rfid_uid
                 ? `Saved ${data.user.assigned_rfid_uid}. The box picks it up on the next poll.`
                 : 'Card cleared.';
-            load();
+            load().catch(showLoadError);
         });
 
         document.getElementById('clearRfid').addEventListener('click', async () => {
@@ -333,7 +359,7 @@
                 body: JSON.stringify({ assigned_rfid_uid: '' }),
             });
             if (res.status === 401) return window.location.href = '/login';
-            load();
+            load().catch(showLoadError);
         });
 
         document.getElementById('unlock').addEventListener('click', async () => {
@@ -354,8 +380,8 @@
             }
             hint.textContent = data.already_queued
                 ? 'An unlock is already waiting for the box.'
-                : `Unlock #${data.id} is waiting for the ESP-01S.`;
-            load();
+                : `Unlock #${data.id} is waiting for the ESP32.`;
+            load().catch(showLoadError);
         });
 
         document.getElementById('logout').addEventListener('click', async () => {
@@ -367,10 +393,8 @@
             window.location.href = '/';
         });
 
-        load().catch((err) => {
-            document.getElementById('unlockHint').textContent = err.message;
-        });
-        setInterval(() => { load().catch(() => {}); }, 5000);
+        load().catch(showLoadError);
+        setInterval(() => { load().catch(showLoadError); }, 5000);
     </script>
 </body>
 </html>

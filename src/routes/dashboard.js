@@ -1,6 +1,6 @@
 const express = require('express');
 const db = require('../db');
-const { optionalUser, requireUser } = require('../middleware');
+const { requireUser } = require('../middleware');
 const {
     EVENT_TYPES,
     UNLOCK_TTL_MS,
@@ -15,7 +15,13 @@ const {
 } = require('../util');
 
 const router = express.Router();
-router.use(optionalUser);
+router.use(requireUser);
+
+const DEVICE_ID = process.env.DEVICE_ID || 'parcel-box-1';
+const configuredStaleMs = Number(process.env.DEVICE_STALE_AFTER_MS || 30000);
+const DEVICE_STALE_AFTER_MS = Number.isFinite(configuredStaleMs) && configuredStaleMs >= 5000
+    ? configuredStaleMs
+    : 30000;
 
 function buildFilter(query) {
     const where = [];
@@ -60,7 +66,25 @@ function buildFilter(query) {
 function boxState() {
     expireUnlocks(db);
     const latest = db.prepare(`
-        SELECT * FROM parcel_logs ORDER BY timestamp DESC, id DESC LIMIT 1
+        SELECT * FROM parcel_logs
+        WHERE device_id = ?
+        ORDER BY timestamp DESC, id DESC
+        LIMIT 1
+    `).get(DEVICE_ID);
+    const telemetry = db.prepare(`
+        SELECT * FROM device_telemetry WHERE device_id = ?
+    `).get(DEVICE_ID);
+    const current = telemetry || latest;
+    const receivedAtMs = telemetry ? Date.parse(telemetry.received_at) : NaN;
+    const deviceOnline = Number.isFinite(receivedAtMs) && Date.now() - receivedAtMs <= DEVICE_STALE_AFTER_MS;
+
+    const latestCommand = db.prepare(`
+        SELECT c.id, c.status, c.created_at, r.outcome, r.detail, r.reported_at
+        FROM device_commands c
+        LEFT JOIN device_command_results r ON r.command_id = c.id
+        WHERE c.command = 'UNLOCK'
+        ORDER BY c.id DESC
+        LIMIT 1
     `).get();
     const activeCode = db.prepare(`
         SELECT * FROM rider_codes
@@ -71,12 +95,11 @@ function boxState() {
     const latestCode = activeCode || db.prepare(`
         SELECT * FROM rider_codes ORDER BY id DESC LIMIT 1
     `).get();
-    const pending = db.prepare(`
-        SELECT id, created_at FROM device_commands
-        WHERE command = 'UNLOCK' AND status = 'PENDING'
-        ORDER BY id DESC
-        LIMIT 1
-    `).get();
+    const pending = latestCommand
+        && ['PENDING', 'DELIVERED'].includes(latestCommand.status)
+        && !latestCommand.outcome
+        ? latestCommand
+        : null;
     const cards = db.prepare(`
         SELECT id, name, assigned_rfid_uid
         FROM users
@@ -85,22 +108,28 @@ function boxState() {
     `).all();
 
     let lockLabel = 'Unknown';
-    if (latest?.door_status === 'OPEN') lockLabel = 'Unlocked';
-    if (latest?.door_status === 'CLOSED') lockLabel = 'Locked';
+    if (current?.door_status === 'OPEN') lockLabel = 'Unlocked';
+    if (current?.door_status === 'CLOSED') lockLabel = 'Locked';
 
     let parcelLabel = 'Unknown';
-    if (latest && latest.ir_parcel_present === 1) parcelLabel = 'Parcel present';
-    if (latest && latest.ir_parcel_present === 0) parcelLabel = 'Empty';
+    if (current && current.ir_parcel_present === 1) parcelLabel = 'Parcel present';
+    if (current && current.ir_parcel_present === 0) parcelLabel = 'Empty';
 
     return {
         state: {
-            door_status: latest?.door_status || null,
+            door_status: current?.door_status || null,
             lock_label: lockLabel,
-            ir_parcel_present: latest && latest.ir_parcel_present != null ? Boolean(latest.ir_parcel_present) : null,
+            ir_parcel_present: current && current.ir_parcel_present != null ? Boolean(current.ir_parcel_present) : null,
             parcel_label: parcelLabel,
-            weight_grams: latest ? latest.weight_grams : null,
-            updated_at: latest?.timestamp || null,
+            weight_grams: current ? current.weight_grams : null,
+            updated_at: telemetry?.recorded_at || latest?.timestamp || null,
             last_event: latest ? latest.event_type : null,
+        },
+        device: {
+            id: DEVICE_ID,
+            online: deviceOnline,
+            last_seen: telemetry?.received_at || null,
+            firmware_version: telemetry?.firmware_version || null,
         },
         rider_otp: latestCode ? {
             code: latestCode.code,
@@ -112,8 +141,18 @@ function boxState() {
         rfid_cards: cards,
         pending_unlock: pending ? {
             id: pending.id,
+            status: pending.status === 'PENDING' ? 'QUEUED' : 'RECEIVED',
             created_at: pending.created_at,
             expires_at: new Date(new Date(pending.created_at).getTime() + UNLOCK_TTL_MS).toISOString(),
+        } : null,
+        remote_unlock: latestCommand ? {
+            id: latestCommand.id,
+            status: latestCommand.outcome || (
+                latestCommand.status === 'PENDING' ? 'QUEUED' : latestCommand.status === 'DELIVERED' ? 'RECEIVED' : 'EXPIRED'
+            ),
+            detail: latestCommand.detail,
+            created_at: latestCommand.created_at,
+            reported_at: latestCommand.reported_at,
         } : null,
     };
 }
@@ -173,7 +212,7 @@ router.get('/logs', (req, res) => {
     });
 });
 
-router.post('/rfid', requireUser, (req, res) => {
+router.post('/rfid', (req, res) => {
     const parsed = normalizeUid(req.body?.assigned_rfid_uid ?? req.body?.rfid_uid ?? '');
     if (parsed.error) return res.status(400).json({ error: parsed.error });
 
@@ -191,12 +230,17 @@ router.post('/rfid', requireUser, (req, res) => {
     return res.json({ user: publicUser(user) });
 });
 
-router.post('/remote-unlock', requireUser, (req, res) => {
+router.post('/remote-unlock', (req, res) => {
     expireUnlocks(db);
     const existing = db.prepare(`
         SELECT id, command, status, created_at
         FROM device_commands
-        WHERE command = 'UNLOCK' AND status = 'PENDING'
+        WHERE command = 'UNLOCK'
+            AND status IN ('PENDING', 'DELIVERED')
+            AND NOT EXISTS (
+                SELECT 1 FROM device_command_results
+                WHERE command_id = device_commands.id
+            )
         ORDER BY id DESC
         LIMIT 1
     `).get();

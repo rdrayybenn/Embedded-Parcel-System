@@ -27,12 +27,12 @@
             <section class="info-section" id="hardware">
                 <p class="kicker">System components</p>
                 <h1>Hardware and Program</h1>
-                <p>The parcel box combines an ESP-01S controller, RFID reader, load cell, infrared parcel sensor, and door sensor. Its web dashboard displays reported box status, parcel events, and delivery activity.</p>
+                <p>The parcel box combines an ESP32 security controller, an Arduino Uno sensor and user-interface controller, an RFID reader, load cell, infrared parcel sensor, and door sensor. Its web dashboard displays reported box status, parcel events, and delivery activity.</p>
             </section>
             <section class="info-section" id="how-it-works">
                 <p class="kicker">Delivery flow</p>
                 <h1>How does it work?</h1>
-                <p>The controller reports door and parcel sensor readings to the web application. The system records delivery events and provides the latest reported status on the dashboard. Owner RFID cards and rider codes are used by the box to verify access. An owner can queue a remote unlock from the dashboard.</p>
+                <p>The Uno forwards readings to the ESP32, which reports live telemetry and events to the web application. The dashboard shows the latest reported status and device connectivity. The ESP32 verifies owner RFID cards and rider codes locally. An authenticated owner can queue a remote unlock and see whether the box executed it.</p>
             </section>
             <section class="info-section" id="about">
                 <p class="kicker">Project team</p>

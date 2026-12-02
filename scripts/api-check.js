@@ -5,7 +5,7 @@ const env = Object.fromEntries(fs.readFileSync('.env', 'utf8').split(/\r?\n/).fi
     return [line.slice(0, index), line.slice(index + 1)];
 }));
 
-const base = 'http://127.0.0.1:8080';
+const base = process.env.API_BASE_URL || 'http://127.0.0.1:8080';
 const key = env.HARDWARE_API_KEY;
 let cookie = '';
 const failures = [];
@@ -40,6 +40,9 @@ function check(name, cond, detail) {
 
     const dash = await req('/dashboard');
     check('dashboard public', dash.status === 200, `${dash.status}`);
+
+    const privateLogs = await req('/api/dashboard/logs');
+    check('dashboard logs require sign-in', privateLogs.status === 401, privateLogs.status);
 
     const bad = await req('/api/auth/register', {
         method: 'POST',
@@ -108,6 +111,42 @@ function check(name, cond, detail) {
     });
     check('intrusion log', intr.status === 201, `${intr.status} ${JSON.stringify(intr.body)}`);
 
+    const event = {
+        device_id: 'parcel-box-1',
+        event_id: 'check-event-001',
+        event_type: 'DOOR_EVENT',
+        door_status: 'CLOSED',
+        ir_parcel_present: false,
+        timestamp: new Date().toISOString(),
+    };
+    const eventFirst = await req('/api/hardware/log', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-api-key': key },
+        body: JSON.stringify(event),
+    });
+    const eventRetry = await req('/api/hardware/log', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-api-key': key },
+        body: JSON.stringify(event),
+    });
+    check('event retry is deduplicated', eventFirst.status === 201 && eventRetry.status === 200
+        && eventFirst.body.id === eventRetry.body.id && eventRetry.body.duplicate, JSON.stringify(eventRetry.body));
+
+    const telemetry = await req('/api/hardware/telemetry', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-api-key': key },
+        body: JSON.stringify({
+            device_id: 'parcel-box-1',
+            weight_grams: 842.5,
+            door_status: 'CLOSED',
+            ir_parcel_present: true,
+            timestamp: new Date().toISOString(),
+            uptime_ms: 123456,
+            firmware_version: 'test-fw',
+        }),
+    });
+    check('telemetry accepted', telemetry.status === 202 && telemetry.body.device_id === 'parcel-box-1', JSON.stringify(telemetry.body));
+
     const otp = await req('/api/hardware/rider-code', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-api-key': key },
@@ -138,13 +177,18 @@ function check(name, cond, detail) {
 
     const logs = await req('/api/dashboard/logs?q=A1B2');
     check(
-        'logs filter',
-        logs.status === 200 && logs.body.pagination.total === 1 && logs.body.state.lock_label === 'Unlocked' && logs.body.state.weight_grams === 10,
-        JSON.stringify({ total: logs.body.pagination?.total, state: logs.body.state })
+        'logs filter and live state',
+        logs.status === 200 && logs.body.pagination.total === 1
+            && logs.body.state.lock_label === 'Locked'
+            && logs.body.state.weight_grams === 842.5
+            && logs.body.device.online
+            && logs.body.device.firmware_version === 'test-fw',
+        JSON.stringify({ total: logs.body.pagination?.total, state: logs.body.state, device: logs.body.device })
     );
 
     const all = await req('/api/dashboard/logs');
-    check('latest is intrusion', all.body.state.last_event === 'INTRUSION_ALERT' && all.body.state.ir_parcel_present === false, JSON.stringify(all.body.state));
+    check('latest event retained with live readings', all.body.state.last_event === 'DOOR_EVENT'
+        && all.body.state.ir_parcel_present === true, JSON.stringify(all.body.state));
     check('rfid cards', all.body.rfid_cards?.[0]?.assigned_rfid_uid === 'A1B2C3D4', JSON.stringify(all.body.rfid_cards));
 
     const csv = await req('/api/dashboard/logs?format=csv&event_type=DEPOSIT');
@@ -161,13 +205,28 @@ function check(name, cond, detail) {
         poll.status === 200 && poll.body.commands.length === 1 && poll.body.authorized_rfid_uids.includes('A1B2C3D4'),
         JSON.stringify(poll.body)
     );
+    const result = await req(`/api/hardware/commands/${unlock.body.id}/result`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-api-key': key },
+        body: JSON.stringify({ outcome: 'EXECUTED' }),
+    });
+    const duplicateResult = await req(`/api/hardware/commands/${unlock.body.id}/result`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-api-key': key },
+        body: JSON.stringify({ outcome: 'EXECUTED' }),
+    });
+    check('unlock result is acknowledged idempotently', result.status === 201
+        && duplicateResult.status === 200 && duplicateResult.body.duplicate, JSON.stringify(duplicateResult.body));
+    const unlockState = await req('/api/dashboard/logs');
+    check('dashboard shows unlock result', unlockState.body.remote_unlock?.status === 'EXECUTED',
+        JSON.stringify(unlockState.body.remote_unlock));
     const poll2 = await req('/api/hardware/commands', { headers: { 'x-api-key': key } });
     check('poll once', poll2.body.commands.length === 0, JSON.stringify(poll2.body));
 
     const out = await req('/api/auth/logout', { method: 'POST' });
     check('logout', out.status === 200, out.status);
     const gone = await req('/api/dashboard/logs');
-    check('logs remain public', gone.status === 200, gone.status);
+    check('logs require sign-in after logout', gone.status === 401, gone.status);
 
     const home = await req('/');
     check('landing login link', home.status === 200 && String(home.body).includes('href="/login"'), home.status);

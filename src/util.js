@@ -128,7 +128,12 @@ function expireUnlocks(db) {
     db.prepare(`
         UPDATE device_commands
         SET status = 'EXPIRED', resolved_at = @now
-        WHERE status = 'PENDING' AND created_at < @cutoff
+        WHERE status IN ('PENDING', 'DELIVERED')
+            AND created_at < @cutoff
+            AND NOT EXISTS (
+                SELECT 1 FROM device_command_results
+                WHERE command_id = device_commands.id
+            )
     `).run({ now: nowIso(), cutoff });
 }
 

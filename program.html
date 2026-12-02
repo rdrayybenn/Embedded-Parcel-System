@@ -31,12 +31,12 @@
             </section>
             <section class="info-grid">
                 <article class="info-card">
-                    <h2>ESP-01S Firmware</h2>
-                    <p>Reads connected hardware, sends status logs to the API, and polls the server for approved unlock commands.</p>
+                    <h2>ESP32 + Uno Firmware</h2>
+                    <p>The Uno handles keypad, display, and sensor interfacing. The ESP32 owns security and lock control, reports live telemetry and events, and polls for remote commands.</p>
                 </article>
                 <article class="info-card">
                     <h2>Web Dashboard</h2>
-                    <p>Shows the latest box state, rider OTP, parcel logs, owner RFID details, and remote unlock controls.</p>
+                    <p>Shows sensor readings and device connectivity, parcel events, owner RFID details, and remote unlock results.</p>
                 </article>
                 <article class="info-card">
                     <h2>Express Server</h2>
@@ -44,7 +44,7 @@
                 </article>
                 <article class="info-card">
                     <h2>SQLite Database</h2>
-                    <p>Stores accounts, assigned RFID cards, parcel logs, rider codes, and pending device commands.</p>
+                    <p>Stores accounts, assigned RFID cards, deduplicated parcel events, latest device telemetry, rider codes, and command results.</p>
                 </article>
             </section>
         </main>

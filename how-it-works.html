@@ -30,10 +30,10 @@
             </section>
             <ol class="flow-list">
                 <li><strong>Arrival:</strong> A parcel rider gets a generated rider code or uses an approved access method.</li>
-                <li><strong>Authentication:</strong> The ESP-01S verifies rider access or a registered owner RFID card against the server.</li>
+                <li><strong>Authentication:</strong> The ESP32 verifies rider access and owner credentials locally so access checks still work when the network is unavailable.</li>
                 <li><strong>Unlock:</strong> Successful authentication allows the controller to activate the door lock.</li>
-                <li><strong>Detection:</strong> Door, infrared, and weight sensors report parcel and lock activity.</li>
-                <li><strong>Monitoring:</strong> The web server stores events and updates the dashboard with the latest box status.</li>
+                <li><strong>Detection:</strong> Door, infrared, and weight readings are sent from the Uno to the ESP32.</li>
+                <li><strong>Monitoring:</strong> The ESP32 reports telemetry and events to the web server; the dashboard shows the latest readings and marks stale connections offline.</li>
                 <li><strong>Remote control:</strong> An authenticated owner can queue a temporary unlock command from the dashboard.</li>
             </ol>
         </main>

@@ -20,11 +20,37 @@ router.use(requireApiKey);
 const insertLog = db.prepare(`
     INSERT INTO parcel_logs (
         weight_grams, door_status, door_opened_at, door_closed_at,
-        rfid_uid, ir_parcel_present, rider_code_used, event_type, timestamp
+        rfid_uid, ir_parcel_present, rider_code_used, event_type, timestamp,
+        device_id, event_id
     ) VALUES (
         @weight_grams, @door_status, @door_opened_at, @door_closed_at,
-        @rfid_uid, @ir_parcel_present, @rider_code_used, @event_type, @timestamp
+        @rfid_uid, @ir_parcel_present, @rider_code_used, @event_type, @timestamp,
+        @device_id, @event_id
     )
+    ON CONFLICT(device_id, event_id) DO NOTHING
+`);
+
+const findLogId = db.prepare(`
+    SELECT id FROM parcel_logs WHERE device_id = ? AND event_id = ?
+`);
+
+const insertTelemetry = db.prepare(`
+    INSERT INTO device_telemetry (
+        device_id, weight_grams, door_status, ir_parcel_present,
+        recorded_at, received_at, uptime_ms, firmware_version
+    ) VALUES (
+        @device_id, @weight_grams, @door_status, @ir_parcel_present,
+        @recorded_at, @received_at, @uptime_ms, @firmware_version
+    )
+    ON CONFLICT(device_id) DO UPDATE SET
+        weight_grams = excluded.weight_grams,
+        door_status = excluded.door_status,
+        ir_parcel_present = excluded.ir_parcel_present,
+        recorded_at = excluded.recorded_at,
+        received_at = excluded.received_at,
+        uptime_ms = excluded.uptime_ms,
+        firmware_version = excluded.firmware_version
+    WHERE excluded.received_at >= device_telemetry.received_at
 `);
 
 const markCodeUsed = db.prepare(`
@@ -35,12 +61,28 @@ const markCodeUsed = db.prepare(`
 
 const writeLog = db.transaction((row) => {
     const info = insertLog.run(row);
+    if (info.changes === 0) {
+        const existing = findLogId.get(row.device_id, row.event_id);
+        return { id: existing.id, duplicate: true };
+    }
     if (row.rider_code_used) markCodeUsed.run(row.rider_code_used);
-    return idOf(info);
+    return { id: idOf(info), duplicate: false };
 });
+
+function validDeviceId(value) {
+    const deviceId = String(value || process.env.DEVICE_ID || 'parcel-box-1').trim();
+    return /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(deviceId) ? deviceId : null;
+}
 
 router.post('/log', (req, res) => {
     const body = req.body || {};
+    const deviceId = validDeviceId(body.device_id);
+    const eventId = body.event_id == null ? null : String(body.event_id).trim();
+    if (!deviceId) return res.status(400).json({ error: 'device_id must be 1-64 letters, digits, dots, underscores, or hyphens' });
+    if (eventId !== null && !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$/.test(eventId)) {
+        return res.status(400).json({ error: 'event_id must be 1-96 letters, digits, dots, underscores, colons, or hyphens' });
+    }
+
     const eventType = String(field(body, 'event_type', 'event') || '').trim().toUpperCase();
     if (!EVENT_TYPES.includes(eventType)) {
         return res.status(400).json({
@@ -94,11 +136,67 @@ router.post('/log', (req, res) => {
         rider_code_used: riderCode,
         event_type: eventType,
         timestamp: stamped || nowIso(),
+        device_id: deviceId,
+        event_id: eventId,
     };
 
-    const id = writeLog(row);
-    console.log(`hardware log #${id} ${eventType}`);
-    return res.status(201).json({ id, ok: true });
+    const result = writeLog(row);
+    if (!result.duplicate) console.log(`hardware log #${result.id} ${eventType}`);
+    return res.status(result.duplicate ? 200 : 201).json({
+        id: result.id,
+        ok: true,
+        duplicate: result.duplicate,
+    });
+});
+
+router.post('/telemetry', (req, res) => {
+    const body = req.body || {};
+    const deviceId = validDeviceId(body.device_id);
+    if (!deviceId) return res.status(400).json({ error: 'device_id must be 1-64 letters, digits, dots, underscores, or hyphens' });
+
+    if (body.weight_grams == null || body.weight_grams === '') {
+        return res.status(400).json({ error: 'weight_grams is required' });
+    }
+    const weight = Number(body.weight_grams);
+    if (!Number.isFinite(weight) || weight < -2000 || weight > 100000) {
+        return res.status(400).json({ error: 'weight_grams must be a number from -2000 to 100000' });
+    }
+    const door = parseDoor(body.door_status);
+    if (door == null) return res.status(400).json({ error: "door_status must be 'OPEN' or 'CLOSED'" });
+    const ir = parseBool(body.ir_parcel_present);
+    if (ir == null) return res.status(400).json({ error: 'ir_parcel_present must be true or false' });
+
+    const recordedAt = parseTime(body.timestamp);
+    if (recordedAt === undefined) return res.status(400).json({ error: 'timestamp must be an ISO date or unix time' });
+
+    let uptime = null;
+    if (body.uptime_ms != null) {
+        uptime = Number(body.uptime_ms);
+        if (!Number.isSafeInteger(uptime) || uptime < 0) {
+            return res.status(400).json({ error: 'uptime_ms must be a non-negative integer' });
+        }
+    }
+
+    let firmwareVersion = null;
+    if (body.firmware_version != null && body.firmware_version !== '') {
+        firmwareVersion = String(body.firmware_version).trim();
+        if (firmwareVersion.length > 32) {
+            return res.status(400).json({ error: 'firmware_version must be at most 32 characters' });
+        }
+    }
+
+    const receivedAt = nowIso();
+    insertTelemetry.run({
+        device_id: deviceId,
+        weight_grams: weight,
+        door_status: door,
+        ir_parcel_present: ir ? 1 : 0,
+        recorded_at: recordedAt || receivedAt,
+        received_at: receivedAt,
+        uptime_ms: uptime,
+        firmware_version: firmwareVersion,
+    });
+    return res.status(202).json({ ok: true, device_id: deviceId, received_at: receivedAt });
 });
 
 router.post('/rider-code', (req, res) => {
@@ -171,6 +269,48 @@ router.get('/commands', (req, res) => {
         commands: claim(),
         authorized_rfid_uids: cards,
     });
+});
+
+router.post('/commands/:id/result', (req, res) => {
+    const commandId = Number(req.params.id);
+    if (!Number.isSafeInteger(commandId) || commandId < 1) {
+        return res.status(400).json({ error: 'Command id must be a positive integer' });
+    }
+
+    const outcome = String(req.body?.outcome || '').trim().toUpperCase();
+    if (!['EXECUTED', 'FAILED'].includes(outcome)) {
+        return res.status(400).json({ error: "outcome must be 'EXECUTED' or 'FAILED'" });
+    }
+    const detail = req.body?.detail == null ? null : String(req.body.detail).trim();
+    if (detail != null && detail.length > 200) {
+        return res.status(400).json({ error: 'detail must be at most 200 characters' });
+    }
+
+    expireUnlocks(db);
+    const command = db.prepare(`
+        SELECT id, status FROM device_commands WHERE id = ?
+    `).get(commandId);
+    if (!command) return res.status(404).json({ error: 'Command not found' });
+
+    const existing = db.prepare(`
+        SELECT outcome, detail, reported_at
+        FROM device_command_results WHERE command_id = ?
+    `).get(commandId);
+    if (existing) {
+        if (existing.outcome !== outcome || existing.detail !== detail) {
+            return res.status(409).json({ error: 'A different result was already recorded for this command' });
+        }
+        return res.json({ ok: true, duplicate: true, command_id: commandId, outcome: existing.outcome });
+    }
+    if (command.status !== 'DELIVERED') {
+        return res.status(409).json({ error: 'Command has not been delivered or has expired' });
+    }
+
+    db.prepare(`
+        INSERT INTO device_command_results (command_id, outcome, detail, reported_at)
+        VALUES (?, ?, ?, ?)
+    `).run(commandId, outcome, detail, nowIso());
+    return res.status(201).json({ ok: true, duplicate: false, command_id: commandId, outcome });
 });
 
 module.exports = router;
