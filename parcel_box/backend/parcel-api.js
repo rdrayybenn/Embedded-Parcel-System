@@ -7,7 +7,7 @@ const express = require('express');
 const fs = require('fs');
 const crypto = require('crypto');
 
-const SALT = 'pareceive|';                 // must equal PASS_SALT in Config.h
+const SALT = process.env.PASS_SALT || 'pareceive|'; // must equal PASS_SALT in Config.h
 const UNLOCK_TTL_MS = 2 * 60 * 1000;
 const FILE = process.env.DB_FILE || './parcel-db.json';
 

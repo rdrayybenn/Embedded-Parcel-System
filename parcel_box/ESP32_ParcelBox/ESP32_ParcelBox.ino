@@ -191,7 +191,11 @@ void rfidTick() {                                   // RFID is polled continuous
     logActivity("Door event", "RFID", "ALARM CLEARED BY OWNER");
     return;
   }
-  if (!lockCtl.idle()) { if (reed.isOpen()) rejectBusy(); return; }
+  if (!lockCtl.idle()) {
+    DBG("[rfid] ignored: lock busy (reedOpen=%d)\n", reed.isOpen());
+    rejectBusy();
+    return;
+  }
   if (match) {
     failCount = 0;
     DBG("[rfid] MATCH -> unlock\n");
@@ -250,7 +254,13 @@ void setup() {
 void loop() {
   reed.update();
   static int lastReed = -1;
-  if (lastReed != (int)reed.isOpen()) { lastReed = reed.isOpen(); DBG("[reed] %s\n", lastReed ? "OPEN (no magnet)" : "CLOSED (magnet)"); }
+  int reedOpen = reed.isOpen();
+  if (lastReed != reedOpen) {
+    bool doorClosed = lastReed == 1 && reedOpen == 0;
+    lastReed = reedOpen;
+    DBG("[reed] %s\n", lastReed ? "OPEN (no magnet)" : "CLOSED (magnet)");
+    if (doorClosed) rfid.rearmAfterDoorCycle();
+  }
   uno.update();
   portal.update();
   lockCtl.update();

@@ -32,6 +32,13 @@ void RfidReader::begin() {
     DBG("[rfid] RC522 responding (VersionReg=0x%02X)\n", version);
   }
 }
+void RfidReader::rearmAfterDoorCycle() {
+  _rc.PCD_Init();
+  _lastUid = "";
+  _tLastCardSeen = 0;
+  _waitForCardRemoval = true;
+  DBG("[rfid] reader reset on door close; remove card before next tap\n");
+}
 bool RfidReader::poll(String& uidHex) {
   uint32_t now = millis();
   if (now - _tPoll < 100) return false;
@@ -39,13 +46,21 @@ bool RfidReader::poll(String& uidHex) {
   byte atqa[2];
   byte atqaSize = sizeof(atqa);
   MFRC522::StatusCode wakeStatus = _rc.PICC_WakeupA(atqa, &atqaSize);
-  if ((wakeStatus != MFRC522::STATUS_OK && wakeStatus != MFRC522::STATUS_COLLISION) ||
-      !_rc.PICC_ReadCardSerial()) return false;
+  if (wakeStatus != MFRC522::STATUS_OK && wakeStatus != MFRC522::STATUS_COLLISION) {
+    if (_waitForCardRemoval) {
+      _waitForCardRemoval = false;
+      _lastUid = "";
+      _tLastCardSeen = 0;
+    }
+    return false;
+  }
+  if (!_rc.PICC_ReadCardSerial()) return false;
   char b[3];
   String u;
   for (uint8_t i = 0; i < _rc.uid.size; i++) { snprintf(b, sizeof(b), "%02X", _rc.uid.uidByte[i]); u += b; }
   _rc.PICC_HaltA();
   _rc.PCD_StopCrypto1();
+  if (_waitForCardRemoval) return false;
   if (u == _lastUid && now - _tLastCardSeen < 500) {
     _tLastCardSeen = now;
     return false;
