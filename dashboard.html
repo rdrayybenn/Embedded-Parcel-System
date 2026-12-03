@@ -7,7 +7,7 @@
     <title>Dashboard · Confidential Box</title>
     <link rel="icon" type="image/png" href="/safe-box.png">
     <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/assets/app.css">
+    <link rel="stylesheet" href="/assets/app.css?v=dashboard-status-3">
 </head>
 <body>
     <div class="window">
@@ -23,13 +23,24 @@
         </header>
 
         <section class="device-status is-waiting" id="deviceStatus" role="status" aria-live="polite">
-            <span class="device-status-light" aria-hidden="true"></span>
+            <div class="device-status-icon" aria-hidden="true">
+                <svg viewBox="0 0 32 32" fill="none">
+                    <path d="M4.5 11.5a17 17 0 0 1 23 0M8.5 15.5a11 11 0 0 1 15 0M12.5 19.5a5 5 0 0 1 7 0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                    <circle cx="16" cy="24" r="1.5" fill="currentColor"/>
+                </svg>
+            </div>
             <div class="device-status-copy">
-                <p class="device-status-label">Device connection</p>
-                <strong id="deviceStatusTitle">Checking the parcel box…</strong>
+                <p class="device-status-label">Live device status</p>
+                <div class="device-status-heading">
+                    <h2 id="deviceStatusTitle">Connecting to parcel box</h2>
+                    <span class="device-status-badge" id="deviceStatusBadge">Checking</span>
+                </div>
                 <p id="deviceStatusDetail">Waiting for its first check-in.</p>
             </div>
-            <span class="device-status-time" id="deviceStatusTime">No contact yet</span>
+            <div class="device-status-meta">
+                <span>Last check-in</span>
+                <strong id="deviceStatusTime">No contact yet</strong>
+            </div>
         </section>
         <section class="cards" aria-label="Live status">
             <article class="card" id="doorCard">
@@ -212,15 +223,19 @@
             const hasContact = Number.isFinite(lastSeenTime);
             const staleAfter = Number(device.stale_after_ms) || 30000;
             const connected = Boolean(device.online) && hasContact && Date.now() - lastSeenTime <= staleAfter;
-            statusPanel.className = `device-status is-${connected ? 'online' : hasContact ? 'offline' : 'waiting'}`;
+            const connectionState = connected ? 'online' : hasContact ? 'offline' : 'waiting';
+            statusPanel.className = `device-status is-${connectionState}`;
             document.getElementById('deviceStatusTitle').textContent = connected
-                ? 'Box connected'
-                : hasContact ? 'Box offline' : 'Waiting for first connection';
+                ? 'Parcel box is online'
+                : hasContact ? 'Connection lost' : 'Connecting to parcel box';
+            document.getElementById('deviceStatusBadge').textContent = connected
+                ? 'Online'
+                : hasContact ? 'Offline' : 'Waiting';
             document.getElementById('deviceStatusDetail').textContent = connected
-                ? `Last check-in ${age(device.last_seen)}.`
+                ? `The box is reachable and syncing telemetry. Last check-in ${age(device.last_seen)}.`
                 : hasContact
-                    ? `No check-in for ${age(device.last_seen)}. Check the box power, Wi-Fi, and server connection.`
-                    : 'The dashboard has not received a check-in. Confirm the ESP32 is powered and connected to Wi-Fi.';
+                    ? `No signal for ${age(device.last_seen)}. Check the box power, Wi-Fi, and server connection.`
+                    : 'No check-in received yet. Confirm the ESP32 is powered and connected to Wi-Fi.';
             document.getElementById('deviceStatusTime').textContent = hasContact
                 ? `Last contact · ${fmt(device.last_seen)}`
                 : 'No contact yet';

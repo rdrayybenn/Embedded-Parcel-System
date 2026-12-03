@@ -566,56 +566,133 @@ input:focus, select:focus {
 }
 
 .device-status {
-    display: flex;
+    --status-color: #9aa8b5;
+    display: grid;
+    grid-template-columns: 3.5rem minmax(0, 1fr) minmax(12rem, auto);
     align-items: center;
-    gap: 1rem;
-    min-height: 92px;
-    padding: 1rem clamp(1rem, 2vw, 2rem);
-    border-bottom: 1px solid var(--line);
-    background: #171717;
+    gap: 1.15rem;
+    margin: 1.25rem clamp(1rem, 2vw, 2rem);
+    padding: 1.3rem 1.45rem;
+    border: 1px solid rgba(154, 168, 181, 0.2);
+    border-radius: 14px;
+    background:
+        radial-gradient(ellipse at 4% 50%, rgba(154, 168, 181, 0.13), transparent 34%),
+        linear-gradient(115deg, #1d242a, #171b20 68%);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.2), inset 0 1px rgba(255, 255, 255, 0.035);
+    transition: border-color 0.25s ease, background 0.25s ease;
 }
 
-.device-status-light {
-    flex: 0 0 0.8rem;
-    width: 0.8rem;
-    height: 0.8rem;
-    border-radius: 50%;
-    background: #82909b;
-    box-shadow: 0 0 0 5px rgba(130, 144, 155, 0.12);
+.device-status-icon {
+    display: grid;
+    width: 3.5rem;
+    height: 3.5rem;
+    place-items: center;
+    border: 1px solid color-mix(in srgb, var(--status-color) 28%, transparent);
+    border-radius: 12px;
+    color: var(--status-color);
+    background: color-mix(in srgb, var(--status-color) 11%, transparent);
 }
 
+.device-status-icon svg { width: 2rem; height: 2rem; }
 .device-status-copy { min-width: 0; }
 .device-status-label {
-    margin: 0 0 0.2rem;
+    margin: 0 0 0.35rem;
     color: var(--muted);
-    font-size: 0.68rem;
+    font-size: 0.67rem;
+    font-weight: 700;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+}
+.device-status-heading {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    flex-wrap: wrap;
+}
+.device-status-heading h2 {
+    margin: 0;
+    font-size: clamp(1rem, 1.5vw, 1.2rem);
+    letter-spacing: -0.035em;
+}
+.device-status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.28rem 0.55rem;
+    border: 1px solid color-mix(in srgb, var(--status-color) 35%, transparent);
+    border-radius: 999px;
+    color: var(--status-color);
+    background: color-mix(in srgb, var(--status-color) 10%, transparent);
+    font-size: 0.63rem;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+.device-status-badge::before {
+    width: 0.42rem;
+    height: 0.42rem;
+    border-radius: 50%;
+    background: currentColor;
+    content: "";
+}
+.device-status-copy p:last-child {
+    margin: 0.45rem 0 0;
+    color: var(--muted);
+    font-size: 0.84rem;
+    line-height: 1.45;
+}
+.device-status-meta {
+    display: grid;
+    gap: 0.4rem;
+    min-width: 0;
+    padding: 0.75rem 0 0.75rem 1.2rem;
+    border-left: 1px solid rgba(255, 255, 255, 0.1);
+}
+.device-status-meta span {
+    color: var(--muted);
+    font-size: 0.65rem;
     font-weight: 700;
     letter-spacing: 0.12em;
     text-transform: uppercase;
 }
-.device-status-copy strong { display: block; font-size: 1rem; }
-.device-status-copy p:last-child {
-    margin: 0.15rem 0 0;
-    color: var(--muted);
+.device-status-meta strong {
+    color: var(--text);
     font-size: 0.82rem;
-}
-.device-status-time {
-    margin-left: auto;
-    color: var(--muted);
-    font-size: 0.78rem;
-    text-align: right;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
+    line-height: 1.4;
 }
-.device-status.is-online .device-status-light {
-    background: #3bd39a;
-    box-shadow: 0 0 0 5px rgba(59, 211, 154, 0.12);
+.device-status.is-online {
+    --status-color: #43d6a0;
+    border-color: rgba(67, 214, 160, 0.25);
+    background:
+        radial-gradient(ellipse at 4% 50%, rgba(67, 214, 160, 0.16), transparent 36%),
+        linear-gradient(115deg, #192724, #171b20 68%);
 }
 .device-status.is-offline {
-    background: linear-gradient(90deg, rgba(255, 91, 91, 0.1), #171717 70%);
+    --status-color: #ff777d;
+    border-color: rgba(255, 119, 125, 0.3);
+    background:
+        radial-gradient(ellipse at 4% 50%, rgba(255, 119, 125, 0.16), transparent 36%),
+        linear-gradient(115deg, #2a1e22, #1b1a1e 68%);
 }
-.device-status.is-offline .device-status-light {
-    background: #ff6b6b;
-    box-shadow: 0 0 0 5px rgba(255, 107, 107, 0.13);
+.device-status.is-waiting { --status-color: #9aa8b5; }
+
+@media (max-width: 760px) {
+    .device-status {
+        grid-template-columns: 3rem minmax(0, 1fr);
+        gap: 0.9rem;
+        margin: 1rem;
+        padding: 1rem;
+    }
+    .device-status-icon { width: 3rem; height: 3rem; }
+    .device-status-meta {
+        grid-column: 2;
+        gap: 0.25rem;
+        padding: 0.65rem 0 0;
+        border-top: 1px solid rgba(255, 255, 255, 0.1);
+        border-left: 0;
+    }
 }
 
 .card {
@@ -777,8 +854,6 @@ tr.alert td { background: rgba(255, 191, 71, 0.06); }
 
 @media (max-width: 680px) {
     .cards, .controls { grid-template-columns: 1fr; }
-    .device-status { align-items: flex-start; }
-    .device-status-time { max-width: 42%; line-height: 1.4; }
     .info-grid { grid-template-columns: 1fr; }
     .card { border-right: none; border-bottom: 1px solid var(--line); }
     .card:last-child { border-bottom: none; }
