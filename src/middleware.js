@@ -1,5 +1,6 @@
 const db = require('./db');
 const { keysMatch, readSession } = require('./session');
+const { deviceRef } = require('../parcel_box/backend/firebase-store');
 
 const hits = new Map();
 
@@ -37,6 +38,34 @@ function requireUser(req, res, next) {
     return next();
 }
 
+function requireOwner(req, res, next) {
+    const session = readSession(req);
+    if (!session?.sub) {
+        return res.status(401).json({ error: 'Sign in required' });
+    }
+    const user = db.prepare(`
+        SELECT id, name, email, assigned_rfid_uid, created_at
+        FROM users
+        WHERE id = ?
+    `).get(session.sub);
+    if (!user) {
+        return res.status(401).json({ error: 'Sign in required' });
+    }
+    if (!user.assigned_rfid_uid) {
+        return res.status(403).json({ error: 'An enrolled owner RFID card is required' });
+    }
+
+    req.user = user;
+    return deviceRef.child('config/rfid_uid').get()
+        .then((snapshot) => {
+            if (snapshot.val() !== user.assigned_rfid_uid) {
+                return res.status(403).json({ error: 'This account is not authorized for the parcel-box dashboard' });
+            }
+            return next();
+        })
+        .catch(next);
+}
+
 function optionalUser(req, res, next) {
     const session = readSession(req);
     if (!session?.sub) return next();
@@ -64,6 +93,7 @@ function requireApiKey(req, res, next) {
 module.exports = {
     rateLimit,
     requireUser,
+    requireOwner,
     optionalUser,
     requireApiKey,
 };

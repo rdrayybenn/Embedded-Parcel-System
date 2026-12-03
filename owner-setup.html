@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Owner setup · Confidential Box</title>
+    <link rel="icon" type="image/png" href="/safe-box.png">
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+    <div class="window">
+        <header class="header">
+            <a class="logo" href="/">Confidential Box</a>
+            <nav class="nav">
+                <a class="btn ghost" href="/profile">Profile</a>
+                <button class="btn ghost" id="logout" type="button">Log out</button>
+            </nav>
+        </header>
+        <main class="auth-main">
+            <form class="panel" id="form">
+                <div class="panel-inner">
+                    <p class="kicker">One-time owner setup</p>
+                    <h1>Register the owner RFID</h1>
+                    <p class="hint">Only the first account can claim owner access. Enter the private setup token and the RFID UID assigned to the parcel box.</p>
+                    <label>One-time owner setup token
+                        <input name="setup_token" type="password" autocomplete="off" required>
+                    </label>
+                    <label>Owner RFID UID
+                        <input name="owner_rfid_uid" type="text" inputmode="text" spellcheck="false" autocomplete="off" required maxlength="24" placeholder="A1B2C3D4">
+                    </label>
+                    <p class="form-error" id="error" hidden></p>
+                    <button class="btn" type="submit">Claim owner access</button>
+                </div>
+            </form>
+        </main>
+    </div>
+    <script>
+        const form = document.getElementById('form');
+        const error = document.getElementById('error');
+
+        document.getElementById('logout').addEventListener('click', async () => {
+            try {
+                const res = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+                if (!res.ok) throw new Error('Could not log out. Please try again.');
+                window.location.replace('/');
+            } catch (err) {
+                error.textContent = err.message;
+                error.hidden = false;
+            }
+        });
+
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            error.hidden = true;
+            const button = form.querySelector('button[type="submit"]');
+            button.disabled = true;
+            try {
+                const res = await fetch('/api/auth/claim-owner', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        setup_token: form.setup_token.value,
+                        owner_rfid_uid: form.owner_rfid_uid.value,
+                    }),
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.error || 'Could not claim owner access');
+                window.location.replace('/dashboard');
+            } catch (err) {
+                error.textContent = err.message;
+                error.hidden = false;
+                button.disabled = false;
+            }
+        });
+    </script>
+</body>
+</html>

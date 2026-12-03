@@ -7,6 +7,10 @@ const { clearSession, readSession } = require('./session');
 const authRoutes = require('./routes/auth');
 const hardwareRoutes = require('./routes/hardware');
 const dashboardRoutes = require('./routes/dashboard');
+const parcelApi = require('../parcel_box/backend/parcel-api');
+const { requireOwner } = require('./middleware');
+const { deviceRef } = require('../parcel_box/backend/firebase-store');
+const { asyncHandler, registrationOpen } = require('./util');
 
 const root = path.join(__dirname, '..');
 const app = express();
@@ -42,6 +46,7 @@ app.get('/api/health', (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/hardware', hardwareRoutes);
 app.use('/api/dashboard', dashboardRoutes);
+app.use('/api', parcelApi({ requireOwner }));
 
 app.use('/api', (req, res) => {
     res.status(404).json({ error: 'Not found' });
@@ -52,10 +57,14 @@ function sendPage(res, file) {
     res.sendFile(path.join(root, file));
 }
 
-function signedIn(req) {
+function signedInUser(req) {
     const session = readSession(req);
-    if (!session?.sub) return false;
-    return Boolean(db.prepare('SELECT id FROM users WHERE id = ?').get(session.sub));
+    if (!session?.sub) return null;
+    return db.prepare('SELECT id, name, assigned_rfid_uid FROM users WHERE id = ?').get(session.sub) || null;
+}
+
+function signedIn(req) {
+    return Boolean(signedInUser(req));
 }
 
 app.get('/', (req, res) => sendPage(res, 'index.html'));
@@ -74,14 +83,28 @@ app.get('/profile', (req, res) => {
     }
     return sendPage(res, 'profile.html');
 });
+app.get('/owner-setup', (req, res) => {
+    const user = signedInUser(req);
+    if (!user) return res.redirect('/login');
+    if (user.assigned_rfid_uid) return res.redirect('/dashboard');
+    if (!registrationOpen(db)) return res.redirect('/');
+    return sendPage(res, 'owner-setup.html');
+});
 app.get('/information', (req, res) => res.redirect('/hardware'));
 app.get('/hardware', (req, res) => sendPage(res, 'hardware.html'));
 app.get('/program', (req, res) => sendPage(res, 'program.html'));
 app.get('/how-it-works', (req, res) => sendPage(res, 'how-it-works.html'));
 app.get('/about', (req, res) => sendPage(res, 'about.html'));
-app.get('/dashboard', (req, res) => {
+app.get('/dashboard', asyncHandler(async (req, res) => {
+    const user = signedInUser(req);
+    if (!user) return res.redirect('/');
+    if (!user.assigned_rfid_uid) {
+        return registrationOpen(db) ? res.redirect('/owner-setup') : res.redirect('/');
+    }
+    const snapshot = await deviceRef.child('config/rfid_uid').get();
+    if (snapshot.val() !== user.assigned_rfid_uid) return res.redirect('/');
     return sendPage(res, 'dashboard.html');
-});
+}));
 app.get('/assets/app.css', (req, res) => {
     res.type('text/css');
     res.setHeader('Cache-Control', 'no-cache');

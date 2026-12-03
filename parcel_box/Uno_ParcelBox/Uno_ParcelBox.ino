@@ -138,7 +138,14 @@ void handleFrame(const Frame& f) {
   else if (!strcmp(f.cmd, "DONE")) { awaitingVerdict = false; ui = UI_MESSAGE; msgUntil = now + MSG_MS; entryLen = 0; sleepAt = now + 2000UL; }
   else if (!strcmp(f.cmd, "MEASURE")) { loadCell.startMeasure(5); measureReply = 'M'; }
   else if (!strcmp(f.cmd, "SENS?")) { if (measureReply == 0) { loadCell.startMeasure(3); measureReply = 'S'; } }
-  else if (!strcmp(f.cmd, "TARE")) { loadCell.tare(); espLink.send("TARED"); }
+  else if (!strcmp(f.cmd, "TARE")) {
+    lcd.show("RE-TARING", "LOAD CELL...");
+    ui = UI_MESSAGE;
+    bool success = loadCell.tare();
+    lcd.show(success ? "TARE COMPLETE" : "TARE FAILED", success ? "Load cell ready" : "Check HX711");
+    msgUntil = millis() + MSG_MS;
+    espLink.send("TARED", success ? "OK" : "FAILED");
+  }
   else if (!strcmp(f.cmd, "MODE")) applyMode(f.arg[0][0]);
   else if (!strcmp(f.cmd, "PING")) espLink.send("PONG");
 }

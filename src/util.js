@@ -113,10 +113,21 @@ function publicUser(user) {
 }
 
 function registrationOpen(db) {
-    const flag = (process.env.ALLOW_REGISTRATION || '').trim().toLowerCase();
-    if (flag === 'true') return true;
-    if (flag === 'false') return false;
-    return db.prepare('SELECT COUNT(*) AS count FROM users').get().count === 0;
+    const completed = db.prepare(`
+        SELECT value FROM app_settings WHERE key = 'owner_setup_completed'
+    `).get();
+    const owner = db.prepare(`
+        SELECT id FROM users
+        WHERE assigned_rfid_uid IS NOT NULL AND assigned_rfid_uid != ''
+        LIMIT 1
+    `).get();
+    if (owner) {
+        db.prepare(`
+            INSERT OR IGNORE INTO app_settings (key, value) VALUES ('owner_setup_completed', ?)
+        `).run(String(owner.id));
+        return false;
+    }
+    return !completed && Boolean(process.env.OWNER_SETUP_TOKEN);
 }
 
 function likePattern(value) {

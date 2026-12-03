@@ -48,12 +48,13 @@ void LoadCell::begin(uint8_t dt, uint8_t sck) {
   _hx.begin(dt, sck);
   if (EEPROM.read(0) == 0xA5) EEPROM.get(1, _offset); else tare();
 }
-void LoadCell::tare() {                       // blocking (~1 s): only at boot or via dashboard/maintenance
-  if (!_present) return;
-  if (!_hx.wait_ready_timeout(1000)) return;
+bool LoadCell::tare() {                       // blocking (~1 s): only at boot or via dashboard/maintenance
+  if (!_present) return false;
+  if (!_hx.wait_ready_timeout(1000)) return false;
   _offset = _hx.read_average(10);
   EEPROM.update(0, 0xA5);
   EEPROM.put(1, _offset);
+  return true;
 }
 void LoadCell::startMeasure(uint8_t samples) {
   if (!_present) { _grams = 0; _done = true; return; }   // report 0 g if the load cell is missing

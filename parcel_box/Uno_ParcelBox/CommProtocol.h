@@ -3,7 +3,7 @@
 #include <SoftwareSerial.h>
 
 // Frame:  $CMD,arg1,arg2,arg3*HH\n   (HH = XOR of every byte between '$' and '*', hex)
-// Uno -> ESP32: AWAKE,reason | SLEEPING | WAKEKEY | OTP,code | PASS,code | MEAS,grams,ir | SENS,grams,ir | TARED | PONG
+// Uno -> ESP32: AWAKE,reason | SLEEPING | WAKEKEY | OTP,code | PASS,code | MEAS,grams,ir | SENS,grams,ir | TARED,OK|FAILED | PONG
 // ESP32 -> Uno: BEEP,n | BEEPERR | LCD,l1,l2 | PORTAL,ssid | OTP_OK | OTP_BAD | PASS_OK | PASS_BAD |
 //               BUSY | DONE | MEASURE | SENS? | TARE | MODE,A/M/S | PING
 struct Frame {

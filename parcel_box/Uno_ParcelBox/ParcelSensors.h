@@ -40,7 +40,7 @@ class LoadCell {   // HX711, non-blocking averaged measurement, tare offset kept
   bool consumeDone();
   float grams() const { return _grams; }
   bool present() const { return _present; }
-  void tare();
+  bool tare();
   void powerDown();
   void powerUp();
  private:

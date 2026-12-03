@@ -17,4 +17,4 @@ const uint8_t PIN_HX_SCK   = A0;
 const uint8_t PIN_IR       = A2;
 const uint8_t LCD_ADDR     = 0x27; // SDA=A4, SCL=A5
 #define IR_ACTIVE_LOW 1            // most IR obstacle modules output LOW when an object is detected
-#define LOADCELL_SCALE 420.0f      // raw counts per gram: CALIBRATE with a known weight
+#define LOADCELL_SCALE 741.3775f // raw counts per gram: calibrate with a known weight

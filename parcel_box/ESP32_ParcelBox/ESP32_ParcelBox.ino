@@ -30,9 +30,10 @@ String ownerUid, ownerPassHash, ownerName;
 float lastWeight = 0;
 bool lastIr = false;
 uint32_t lastUnlockId = 0, lastTestId = 0;
+uint32_t pendingTareTestId = 0, tareTestStarted = 0;
 uint8_t failCount = 0;
 uint32_t lockoutUntil = 0, tPeriodic = 0, tTel = 0, tSens = 0, sleepStartMs = 0, sleepStartEpoch = 0;
-bool unoSleeping = false, periodicFlag = false;
+bool unoSleeping = false, periodicFlag = false, tareAwaitingSensors = false, tareAwaitingReply = false;
 
 const char* modeName(SystemMode m) { return m == MODE_AUTO ? "AUTO" : m == MODE_MAINTENANCE ? "MAINTENANCE" : "SLEEP"; }
 SystemMode parseMode(const char* s) { return !strcmp(s, "MAINTENANCE") ? MODE_MAINTENANCE : !strcmp(s, "SLEEP") ? MODE_SLEEP : MODE_AUTO; }
@@ -129,7 +130,23 @@ void handleFrame(const Frame& f) {
   if (!strcmp(f.cmd, "OTP")) onOtp(f.arg[0]);
   else if (!strcmp(f.cmd, "PASS")) onPass(f.arg[0]);
   else if (!strcmp(f.cmd, "MEAS")) { lastWeight = atof(f.arg[0]); lastIr = f.arg[1][0] == '1'; lockCtl.onMeasurement(lastWeight, lastIr); }
-  else if (!strcmp(f.cmd, "SENS")) { lastWeight = atof(f.arg[0]); lastIr = f.arg[1][0] == '1'; }
+  else if (!strcmp(f.cmd, "SENS")) {
+    lastWeight = atof(f.arg[0]);
+    lastIr = f.arg[1][0] == '1';
+    if (pendingTareTestId && tareAwaitingSensors) {
+      tareAwaitingSensors = false;
+      tareAwaitingReply = true;
+      uno.post("LCD", "RE-TARING", "LOAD CELL...");
+      uno.post("TARE");
+    }
+  }
+  else if (!strcmp(f.cmd, "TARED") && pendingTareTestId && tareAwaitingReply) {
+    const bool success = !strcmp(f.arg[0], "OK");
+    cloud.ackTest(pendingTareTestId, success ? "OK" : "TARE_FAILED");
+    uno.post("LCD", success ? "TARE COMPLETE" : "TARE FAILED", success ? "Load cell ready" : "Check HX711");
+    pendingTareTestId = 0;
+    tareAwaitingReply = false;
+  }
   else if (!strcmp(f.cmd, "WAKEKEY")) {
     if (currentMode == MODE_AUTO) uno.post("PORTAL", AP_SSID);
     else if (currentMode == MODE_SLEEP) uno.post("LCD", "SLEEP MODE", "Wake via web");
@@ -171,7 +188,17 @@ void handleCloud() {
     if (!strcmp(c.testTarget, "SOLENOID")) ok = lockCtl.testPulse(1000);
     else if (!strcmp(c.testTarget, "BUZZER")) uno.post("BEEP", "2");
     else if (!strcmp(c.testTarget, "LCD")) uno.post("LCD", "LCD TEST", "0123456789ABCDEF");
-    else if (!strcmp(c.testTarget, "TARE")) uno.post("TARE");
+    else if (!strcmp(c.testTarget, "TARE")) {
+      if (pendingTareTestId) {
+        cloud.ackTest(c.testId, "BUSY");
+      } else {
+        pendingTareTestId = c.testId;
+        tareAwaitingSensors = true;
+        tareTestStarted = millis();
+        uno.post("SENS?");
+      }
+      return;
+    }
     else ok = false;
     cloud.ackTest(c.testId, ok ? "OK" : "FAILED");
   }
@@ -272,6 +299,13 @@ void loop() {
     case MODE_AUTO:        autoTick();  break;
     case MODE_MAINTENANCE: maintTick(); break;
     case MODE_SLEEP:       sleepTick(); break;
+  }
+  if (pendingTareTestId && millis() - tareTestStarted > 12000UL) {
+    cloud.ackTest(pendingTareTestId, tareAwaitingReply ? "TARE_TIMEOUT" : "SENS_TIMEOUT");
+    uno.post("LCD", "MAINT TEST", "TIMED OUT");
+    pendingTareTestId = 0;
+    tareAwaitingSensors = false;
+    tareAwaitingReply = false;
   }
 
   LockSession s;
