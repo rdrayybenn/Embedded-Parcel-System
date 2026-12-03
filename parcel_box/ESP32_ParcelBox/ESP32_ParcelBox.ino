@@ -28,7 +28,7 @@ Preferences prefs;
 SystemMode currentMode = MODE_AUTO;
 String ownerUid, ownerPassHash, ownerName;
 float lastWeight = 0;
-bool lastIr = false;
+bool lastIr = false, lastWeightValid = false;
 uint32_t lastUnlockId = 0, lastTestId = 0;
 uint32_t pendingTareTestId = 0, tareTestStarted = 0;
 uint8_t failCount = 0;
@@ -129,9 +129,15 @@ void handleFrame(const Frame& f) {
   Serial.printf("[rx] %s %s\n", f.cmd, strcmp(f.cmd, "PASS") ? f.arg[0] : "******");
   if (!strcmp(f.cmd, "OTP")) onOtp(f.arg[0]);
   else if (!strcmp(f.cmd, "PASS")) onPass(f.arg[0]);
-  else if (!strcmp(f.cmd, "MEAS")) { lastWeight = atof(f.arg[0]); lastIr = f.arg[1][0] == '1'; lockCtl.onMeasurement(lastWeight, lastIr); }
+  else if (!strcmp(f.cmd, "MEAS")) {
+    lastWeightValid = !f.arg[2][0] || !strcmp(f.arg[2], "OK");
+    if (lastWeightValid) lastWeight = atof(f.arg[0]);
+    lastIr = f.arg[1][0] == '1';
+    lockCtl.onMeasurement(lastWeight, lastIr);
+  }
   else if (!strcmp(f.cmd, "SENS")) {
-    lastWeight = atof(f.arg[0]);
+    lastWeightValid = !f.arg[2][0] || !strcmp(f.arg[2], "OK");
+    if (lastWeightValid) lastWeight = atof(f.arg[0]);
     lastIr = f.arg[1][0] == '1';
     if (pendingTareTestId && tareAwaitingSensors) {
       tareAwaitingSensors = false;
@@ -233,7 +239,13 @@ void rfidTick() {                                   // RFID is polled continuous
     registerFail("RFID", "UNREGISTERED CARD");
   }
 }
-void autoTick() { rfidTick(); }
+void autoTick() {
+  rfidTick();
+  if (uno.awake() && millis() - tSens > 2000) {
+    tSens = millis();
+    uno.post("SENS?");
+  }
+}
 void maintTick() {
   if (millis() - tSens > 2000) { tSens = millis(); uno.post("SENS?"); }   // live sensor panel
 }
@@ -245,7 +257,8 @@ void pushTelemetry() {
   Telemetry t;
   memset(&t, 0, sizeof(t));
   strlcpy(t.mode, modeName(currentMode), sizeof(t.mode));
-  t.doorOpen = reed.isOpen(); t.irPresent = lastIr; t.weight = lastWeight; t.unoAwake = uno.awake(); t.uptimeS = millis() / 1000;
+  t.doorOpen = reed.isOpen(); t.irPresent = lastIr; t.weight = lastWeight; t.weightValid = lastWeightValid;
+  t.unoAwake = uno.awake(); t.uptimeS = millis() / 1000;
   t.otpCount = otp.count();
   for (uint8_t i = 0; i < t.otpCount; i++) {
     OtpStatus s = otp.status(i);

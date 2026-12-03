@@ -162,7 +162,8 @@ void servicesTick() {
   if (loadCell.consumeDone() && measureReply) {
     char g[12];
     ltoa(lround(loadCell.grams()), g, 10);
-    espLink.send(measureReply == 'S' ? "SENS" : "MEAS", g, irSensor.present() ? "1" : "0");
+    espLink.send(measureReply == 'S' ? "SENS" : "MEAS", g, irSensor.present() ? "1" : "0",
+                 loadCell.present() ? "OK" : "ERR");
     measureReply = 0;
   }
 }

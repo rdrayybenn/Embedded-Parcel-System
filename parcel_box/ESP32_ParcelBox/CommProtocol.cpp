@@ -258,7 +258,7 @@ void CloudClient::doSync() {
 
   JsonDocument d;
   d["mode"] = t.mode; d["door"] = t.doorOpen ? "OPEN" : "LOCKED"; d["ir"] = t.irPresent;
-  d["weight_g"] = t.weight; d["uno_awake"] = t.unoAwake; d["uptime_s"] = t.uptimeS;
+  d["weight_g"] = t.weight; d["weight_valid"] = t.weightValid; d["uno_awake"] = t.unoAwake; d["uptime_s"] = t.uptimeS;
   d["periodic"] = t.periodic; d["queued"] = _queued; d["epoch"] = nowEpoch();
   JsonArray oa = d["otps"].to<JsonArray>();
   for (uint8_t i = 0; i < t.otpCount; i++) {

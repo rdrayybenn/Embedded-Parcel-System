@@ -48,6 +48,8 @@ class LoadCell {   // HX711, non-blocking averaged measurement, tare offset kept
   long _offset = 0, _sum = 0;
   uint8_t _n = 0, _got = 0;
   bool _active = false, _done = false, _present = false;
+  bool _initialized = false, _hasOffset = false;
+  uint32_t _measureStartedAt = 0;
   float _grams = 0;
 };
 

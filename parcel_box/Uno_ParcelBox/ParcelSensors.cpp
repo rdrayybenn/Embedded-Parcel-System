@@ -38,29 +38,55 @@ void Display::on()  { Wire.begin(); _lcd.init(); _lcd.display(); _lcd.backlight(
 
 // ---------------- LoadCell ----------------
 void LoadCell::begin(uint8_t dt, uint8_t sck) {
-  pinMode(dt, INPUT);
-  pinMode(sck, OUTPUT);
-  digitalWrite(sck, LOW);
-  uint32_t t0 = millis();
-  while (digitalRead(dt) == HIGH && millis() - t0 < 1500) {}   // HX711 pulls DT LOW when ready
-  _present = (digitalRead(dt) == LOW);
-  if (!_present) return;                    // not wired: skip, otherwise the HX711 library hangs forever
   _hx.begin(dt, sck);
-  if (EEPROM.read(0) == 0xA5) EEPROM.get(1, _offset); else tare();
+  _initialized = true;
+  _present = _hx.wait_ready_timeout(1500);
+  if (EEPROM.read(0) == 0xA5) {
+    EEPROM.get(1, _offset);
+    _hasOffset = true;
+  } else if (_present) {
+    tare();
+  }
 }
 bool LoadCell::tare() {                       // blocking (~1 s): only at boot or via dashboard/maintenance
-  if (!_present) return false;
-  if (!_hx.wait_ready_timeout(1000)) return false;
+  if (!_initialized || !_hx.wait_ready_timeout(1000)) {
+    _present = false;
+    return false;
+  }
+  _present = true;
   _offset = _hx.read_average(10);
   EEPROM.update(0, 0xA5);
   EEPROM.put(1, _offset);
+  _hasOffset = true;
   return true;
 }
 void LoadCell::startMeasure(uint8_t samples) {
-  if (!_present) { _grams = 0; _done = true; return; }   // report 0 g if the load cell is missing
-  _n = samples; _got = 0; _sum = 0; _active = true; _done = false; }
+  _n = samples ? samples : 1;
+  _got = 0;
+  _sum = 0;
+  _active = true;
+  _done = false;
+  _measureStartedAt = millis();
+}
 void LoadCell::update() {
-  if (!_active || !_hx.is_ready()) return;
+  if (!_active) return;
+  if (!_hx.is_ready()) {
+    if (millis() - _measureStartedAt > 3000UL) {
+      _present = false;
+      _active = false;
+      _done = true;
+    }
+    return;
+  }
+  _present = true;
+  if (!_hasOffset) {
+    tare();
+    _present = false;
+    _grams = 0;
+    _active = false;
+    _done = true;
+    return;
+  }
   _sum += _hx.read();
   if (++_got >= _n) {
     _grams = (float)(_sum / _n - _offset) / LOADCELL_SCALE;
@@ -69,8 +95,8 @@ void LoadCell::update() {
   }
 }
 bool LoadCell::consumeDone() { bool d = _done; _done = false; return d; }
-void LoadCell::powerDown() { if (_present) _hx.power_down(); }
-void LoadCell::powerUp()   { if (_present) _hx.power_up(); }
+void LoadCell::powerDown() { if (_initialized) _hx.power_down(); }
+void LoadCell::powerUp()   { if (_initialized) _hx.power_up(); }
 
 // ---------------- IrSensor ----------------
 bool IrSensor::present() const {

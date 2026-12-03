@@ -56,7 +56,7 @@ class RiderPortal {
 // ---------------------------------------------------------------- Cloud client (FreeRTOS task, LittleFS offline queue)
 struct OtpView { char code[7]; char status[8]; uint16_t remaining; };
 struct Telemetry {
-  char mode[12]; bool doorOpen; bool irPresent; float weight; bool unoAwake; uint32_t uptimeS; bool periodic;
+  char mode[12]; bool doorOpen; bool irPresent; float weight; bool weightValid; bool unoAwake; uint32_t uptimeS; bool periodic;
   OtpView otps[5]; uint8_t otpCount;
 };
 struct EventRecord {

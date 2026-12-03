@@ -3,9 +3,12 @@
 void UnoLink::begin() { _ser.begin(9600); _ser.listen(); _len = 0; _in = false; }
 void UnoLink::end()   { _ser.end(); }
 
-void UnoLink::send(const char* cmd, const char* a1, const char* a2) {
-  char body[44];
-  snprintf(body, sizeof(body), "%s%s%s%s%s", cmd, a1 ? "," : "", a1 ? a1 : "", a2 ? "," : "", a2 ? a2 : "");
+void UnoLink::send(const char* cmd, const char* a1, const char* a2, const char* a3) {
+  char body[56];
+  snprintf(body, sizeof(body), "%s%s%s%s%s%s%s", cmd,
+           a1 ? "," : "", a1 ? a1 : "",
+           a2 ? "," : "", a2 ? a2 : "",
+           a3 ? "," : "", a3 ? a3 : "");
   uint8_t x = 0;
   for (const char* p = body; *p; p++) x ^= (uint8_t)*p;
   char tail[6];
