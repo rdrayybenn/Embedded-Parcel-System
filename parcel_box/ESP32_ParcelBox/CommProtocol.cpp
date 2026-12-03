@@ -154,6 +154,11 @@ void CloudClient::setTelemetry(const Telemetry& t) {
   if (keep) _tel.periodic = true;
   xSemaphoreGive(_mx);
 }
+void CloudClient::requestAutoMode() {
+  xSemaphoreTake(_mx, portMAX_DELAY);
+  _modeOverridePending = true;
+  xSemaphoreGive(_mx);
+}
 bool CloudClient::pushEvent(const EventRecord& e) { return xQueueSend(_evq, &e, 0) == pdTRUE; }
 bool CloudClient::takeCommands(CloudCommands& c) {
   xSemaphoreTake(_mx, portMAX_DELAY);
@@ -250,9 +255,11 @@ void CloudClient::flushQueue() {                   // auto-sync: send up to 5 ol
 void CloudClient::doSync() {
   Telemetry t;
   uint32_t aU, aT;
+  bool modeOverridePending;
   char rU[14], rT[14];
   xSemaphoreTake(_mx, portMAX_DELAY);
   t = _tel; aU = _ackUnlockId; aT = _ackTestId;
+  modeOverridePending = _modeOverridePending;
   strlcpy(rU, _ackUnlockRes, sizeof(rU)); strlcpy(rT, _ackTestRes, sizeof(rT));
   xSemaphoreGive(_mx);
 
@@ -260,6 +267,7 @@ void CloudClient::doSync() {
   d["mode"] = t.mode; d["door"] = t.doorOpen ? "OPEN" : "LOCKED"; d["ir"] = t.irPresent;
   d["weight_g"] = t.weight; d["weight_valid"] = t.weightValid; d["uno_awake"] = t.unoAwake; d["uptime_s"] = t.uptimeS;
   d["periodic"] = t.periodic; d["queued"] = _queued; d["epoch"] = nowEpoch();
+  if (modeOverridePending) d["mode_override"] = "AUTO";
   JsonArray oa = d["otps"].to<JsonArray>();
   for (uint8_t i = 0; i < t.otpCount; i++) {
     JsonObject o = oa.add<JsonObject>();
@@ -274,9 +282,11 @@ void CloudClient::doSync() {
 
   JsonDocument r;
   if (deserializeJson(r, resp)) return;
+  const bool modeOverrideAcked = modeOverridePending && !strcmp(r["mode_override_ack"] | "", "AUTO");
   CloudCommands c;
   memset(&c, 0, sizeof(c));
   strlcpy(c.mode, r["mode"] | "", sizeof(c.mode));
+  c.modeOverrideAck = modeOverrideAcked;
   if (r["rfid_uid"].is<const char*>()) { c.hasRfid = true; strlcpy(c.rfidUid, r["rfid_uid"], sizeof(c.rfidUid)); }
   if (r["passcode_hash"].is<const char*>()) { c.hasPass = true; strlcpy(c.passHash, r["passcode_hash"], sizeof(c.passHash)); }
   if (r["owner_name"].is<const char*>()) { c.hasName = true; strlcpy(c.ownerName, r["owner_name"], sizeof(c.ownerName)); }
@@ -287,6 +297,7 @@ void CloudClient::doSync() {
 
   xSemaphoreTake(_mx, portMAX_DELAY);
   _cmd = c; _cmdFresh = true;
+  if (modeOverrideAcked) _modeOverridePending = false;
   if (_ackUnlockId == aU) _ackUnlockId = 0;
   if (_ackTestId == aT) _ackTestId = 0;
   if (t.periodic) _tel.periodic = false;

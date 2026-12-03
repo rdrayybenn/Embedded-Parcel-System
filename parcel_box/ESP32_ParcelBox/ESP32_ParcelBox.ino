@@ -34,6 +34,7 @@ uint32_t pendingTareTestId = 0, tareTestStarted = 0;
 uint8_t failCount = 0;
 uint32_t lockoutUntil = 0, tPeriodic = 0, tTel = 0, tSens = 0, sleepStartMs = 0, sleepStartEpoch = 0;
 bool unoSleeping = false, periodicFlag = false, tareAwaitingSensors = false, tareAwaitingReply = false;
+bool physicalWakeAutoPending = false;
 
 const char* modeName(SystemMode m) { return m == MODE_AUTO ? "AUTO" : m == MODE_MAINTENANCE ? "MAINTENANCE" : "SLEEP"; }
 SystemMode parseMode(const char* s) { return !strcmp(s, "MAINTENANCE") ? MODE_MAINTENANCE : !strcmp(s, "SLEEP") ? MODE_SLEEP : MODE_AUTO; }
@@ -154,8 +155,14 @@ void handleFrame(const Frame& f) {
     tareAwaitingReply = false;
   }
   else if (!strcmp(f.cmd, "WAKEKEY")) {
-    if (currentMode == MODE_AUTO) uno.post("PORTAL", AP_SSID);
-    else if (currentMode == MODE_SLEEP) uno.post("LCD", "SLEEP MODE", "Wake via web");
+    if (currentMode != MODE_MAINTENANCE) {
+      DBG("[wake] physical keypad wake; requesting AUTO\n");
+      setMode(MODE_AUTO);
+      physicalWakeAutoPending = true;
+      prefs.putBool("wake_auto_pending", true);
+      cloud.requestAutoMode();
+      uno.post("PORTAL", AP_SSID);
+    }
     else uno.post("LCD", "MAINTENANCE", "MODE");
   }
   else if (!strcmp(f.cmd, "SLEEPING")) { unoSleeping = true; sleepStartMs = millis(); sleepStartEpoch = CloudClient::nowEpoch(); }
@@ -175,7 +182,18 @@ void handleFrame(const Frame& f) {
 void handleCloud() {
   CloudCommands c;
   if (!cloud.takeCommands(c)) return;
-  if (c.mode[0]) setMode(parseMode(c.mode));
+  if (c.mode[0]) {
+    if (physicalWakeAutoPending && !strcmp(c.mode, "SLEEP")) {
+      DBG("[mode] ignoring stale SLEEP while AUTO wake is pending\n");
+    } else {
+      setMode(parseMode(c.mode));
+    }
+  }
+  if (c.modeOverrideAck) {
+    physicalWakeAutoPending = false;
+    prefs.putBool("wake_auto_pending", false);
+    DBG("[wake] server acknowledged AUTO mode\n");
+  }
   if (c.hasRfid) { String u = c.rfidUid; u.toUpperCase(); if (u != ownerUid) { ownerUid = u; prefs.putString("uid", u); } }
   if (c.hasName) { String n = c.ownerName; if (n.length() && n != ownerName) { ownerName = n; prefs.putString("on", n); lockCtl.setOwnerName(n.c_str()); } }
   if (c.hasPass && String(c.passHash) != ownerPassHash) { ownerPassHash = c.passHash; prefs.putString("ph", ownerPassHash); }
@@ -284,9 +302,11 @@ void setup() {
   ownerUid = prefs.getString("uid", DEFAULT_OWNER_UID);
   ownerPassHash = prefs.getString("ph", "");
   ownerName = prefs.getString("on", "Owner");
+  physicalWakeAutoPending = prefs.getBool("wake_auto_pending", false);
   lockCtl.setOwnerName(ownerName.c_str());
   uno.begin();
   cloud.begin();                                    // sets WIFI_AP_STA + STA connect + NTP + cloud task
+  if (physicalWakeAutoPending) cloud.requestAutoMode();
   portal.begin();                                   // SoftAP + captive portal on 192.168.4.1
   Serial.printf("ParcelBox ESP32 ready (reset reason %d; 1=power-on, 15=BROWNOUT)\n", (int)esp_reset_reason());
 }
@@ -307,6 +327,9 @@ void loop() {
   Frame f;
   while (uno.poll(f)) handleFrame(f);
   handleCloud();
+  if (physicalWakeAutoPending && currentMode == MODE_SLEEP && lockCtl.idle()) {
+    setMode(MODE_AUTO);
+  }
 
   switch (currentMode) {
     case MODE_AUTO:        autoTick();  break;

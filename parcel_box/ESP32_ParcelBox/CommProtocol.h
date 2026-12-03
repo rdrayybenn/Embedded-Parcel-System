@@ -68,6 +68,7 @@ struct EventRecord {
 };
 struct CloudCommands {
   char mode[12];
+  bool modeOverrideAck;
   bool hasRfid; char rfidUid[24];
   bool hasPass; char passHash[65];
   bool hasName; char ownerName[20];
@@ -79,6 +80,7 @@ class CloudClient {
  public:
   void begin();                                    // STA connect + NTP + background task (core 0)
   void setTelemetry(const Telemetry& t);
+  void requestAutoMode();
   bool pushEvent(const EventRecord& e);
   bool takeCommands(CloudCommands& c);             // true once per fresh sync
   void ackUnlock(uint32_t id, const char* result);
@@ -98,7 +100,7 @@ class CloudClient {
   SemaphoreHandle_t _mx = nullptr;
   Telemetry _tel{};
   CloudCommands _cmd{};
-  bool _cmdFresh = false;
+  bool _cmdFresh = false, _modeOverridePending = false;
   uint32_t _ackUnlockId = 0, _ackTestId = 0;
   char _ackUnlockRes[14] = "", _ackTestRes[14] = "";
   volatile bool _serverOk = false;

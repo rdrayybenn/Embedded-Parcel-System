@@ -40,8 +40,6 @@
             <div class="device-status-meta">
                 <span>Last check-in</span>
                 <strong id="deviceStatusTime">No contact yet</strong>
-                <span>Arduino Uno</span>
-                <strong id="unoAwakeStatus">Waiting for box status</strong>
             </div>
         </section>
         <section class="cards" aria-label="Live status">
@@ -213,7 +211,7 @@
 
         function modeSentence(mode) {
             if (mode === 'MAINTENANCE') return 'The box is in Maintenance mode.';
-            if (mode === 'SLEEP') return 'The system will sleep now.';
+            if (mode === 'SLEEP') return 'The box mode is Sleep.';
             return 'The box mode is Auto.';
         }
 
@@ -221,18 +219,13 @@
             const state = data.state || {};
             const device = data.device || {};
             view.mode = device.mode || 'AUTO';
-            const observedMode = device.observed_mode ? ` Device reports ${device.observed_mode}.` : '';
-            document.getElementById('modeMessage').textContent = `${modeSentence(view.mode)}${observedMode}`;
             const statusPanel = document.getElementById('deviceStatus');
             const lastSeenTime = Date.parse(device.last_seen || '');
             const hasContact = Number.isFinite(lastSeenTime);
             const staleAfter = Number(device.stale_after_ms) || 30000;
             const connected = Boolean(device.online) && hasContact && Date.now() - lastSeenTime <= staleAfter;
             const connectionState = connected ? 'online' : hasContact ? 'offline' : 'waiting';
-            const unoAwakeStatus = document.getElementById('unoAwakeStatus');
-            unoAwakeStatus.textContent = !connected || typeof state.uno_awake !== 'boolean'
-                ? 'Unknown'
-                : state.uno_awake ? 'Awake' : 'Sleeping';
+            document.getElementById('modeMessage').textContent = modeSentence(view.mode);
             statusPanel.className = `device-status is-${connectionState}`;
             document.getElementById('deviceStatusTitle').textContent = connected
                 ? 'Parcel box is online'
@@ -516,6 +509,7 @@
             document.querySelectorAll('#modeAuto, #modeMaintenance, #modeSleepWake').forEach((button) => { button.disabled = true; });
             try {
                 await postJson('/api/mode', { mode });
+                view.mode = mode;
                 if (mode === 'MAINTENANCE') {
                     message.textContent = 'The box is in Maintenance mode. Checking sensors and re-taring the load cell…';
                     const command = await postJson('/api/maintenance/test', { target: 'TARE' });

@@ -101,8 +101,6 @@ registration is closed; an existing owner should sign in instead.
   Check box power, Wi-Fi, and the server connection.
 - **Waiting:** the dashboard has not received a first check-in yet.
 - **Door:** shows whether the door is locked or open.
-- **Arduino Uno:** shows whether the Uno is awake or sleeping. It shows
-  **Unknown** if the box is offline or has not reported its state.
 - **IR sensor:** shows whether the sensor detects a parcel.
 - **HX711 load cell:** shows the latest valid weight. A dash means no valid
   reading is available; `0 g` can be a real empty reading or the result of a
@@ -147,6 +145,8 @@ deliveries.
 - Choose **Sleep / Wake** to put the keypad/display to sleep.
 - In Sleep mode, rider codes are not accepted. Use **Auto** in the dashboard to
   resume normal operation.
+- Pressing a keypad wake key while in Sleep mode also returns the box to Auto;
+  the dashboard updates after the box syncs with the server.
 - If the box is not responding to the dashboard, check that it is online first.
 
 ## Owner: access, RFID, and remote unlock

@@ -95,6 +95,10 @@ module.exports = function parcelApi({ requireOwner } = {}) {
 
   router.post('/device/sync', deviceAuth, asyncRoute(async (req, res) => {
     const body = req.body || {};
+    const { mode_override: modeOverride, ...telemetry } = body;
+    if (modeOverride != null && modeOverride !== 'AUTO') {
+      return res.status(400).json({ error: "mode_override must be 'AUTO'" });
+    }
     const now = Date.now();
     const stateRef = deviceRef.child('state');
     const previous = (await stateRef.get()).val() || {};
@@ -102,7 +106,7 @@ module.exports = function parcelApi({ requireOwner } = {}) {
     const metaRef = deviceRef.child('meta');
 
     await stateRef.set({
-      ...body,
+      ...telemetry,
       last_seen: now,
       door_changed: previous.door === body.door && previous.door_changed ? previous.door_changed : now,
     });
@@ -127,6 +131,7 @@ module.exports = function parcelApi({ requireOwner } = {}) {
 
     await configRef.transaction((current) => {
       const config = { ...defaultConfig, ...(current || {}) };
+      if (modeOverride === 'AUTO') config.mode = 'AUTO';
       if (body.ack_unlock && config.unlock && config.unlock.id === body.ack_unlock.id) {
         config.last_unlock = {
           id: config.unlock.id,
@@ -156,6 +161,7 @@ module.exports = function parcelApi({ requireOwner } = {}) {
     const config = await getConfig();
     res.json({
       mode: config.mode,
+      ...(modeOverride === 'AUTO' ? { mode_override_ack: 'AUTO' } : {}),
       rfid_uid: config.rfid_uid,
       passcode_hash: config.passcode_hash,
       owner_name: config.owner_name || '',
