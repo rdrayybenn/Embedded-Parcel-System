@@ -1,154 +1,307 @@
-// Parcel Box API router. Mount in your existing Express app (behind the Cloudflare tunnel):
-//   const parcelApi = require('./parcel-api');
-//   app.use(express.json());
-//   app.use('/api', parcelApi({ requireOwner: yourExistingAuthMiddleware }));
-// Env: DEVICE_KEY (shared secret, must equal Config.h DEVICE_KEY), DB_FILE (default ./parcel-db.json)
 const express = require('express');
-const fs = require('fs');
 const crypto = require('crypto');
+const { deviceRef, defaultConfig, getConfig, nextId } = require('./firebase-store');
 
-const SALT = process.env.PASS_SALT || 'pareceive|'; // must equal PASS_SALT in Config.h
 const UNLOCK_TTL_MS = 2 * 60 * 1000;
-const FILE = process.env.DB_FILE || './parcel-db.json';
+const sha = (value) => crypto.createHash('sha256').update(value).digest('hex');
+const asyncRoute = (handler) => (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
+const authLabel = (event) => event.auth === 'OTP' ? `Rider code ${event.otp || ''}`.trim()
+  : event.auth === 'RFID' ? 'Owner RFID'
+    : event.auth === 'PASSCODE' ? 'Owner passcode'
+      : event.auth === 'REMOTE' ? 'Remote unlock (web)'
+        : event.auth === 'MANUAL' ? 'Manual / forced'
+          : event.auth === 'UNAUTHORIZED' ? 'Unauthorized opening'
+            : (event.auth || '');
+const cleanName = (name) => String(name).replace(/[^ -~]|[,$*]/g, '').trim().slice(0, 16);
+const tsOf = (epoch, fallback) => (Number(epoch) > 0 ? Number(epoch) * 1000 : fallback);
 
-function load() {
-  try { return JSON.parse(fs.readFileSync(FILE, 'utf8')); }
-  catch { return { seq: 1, logs: [], sleep: [], telemetry: [], state: {}, cfg: { mode: 'AUTO', rfid_uid: '', passcode_hash: '', unlock: null, test: null } }; }
+function stableEventId(event) {
+  return crypto.createHash('sha256').update(JSON.stringify(event)).digest('hex');
 }
-const db = load();
-let timer = null;
-function saveSoon() {
-  if (timer) return;
-  timer = setTimeout(() => { timer = null; fs.writeFile(FILE + '.tmp', JSON.stringify(db), (e) => { if (!e) fs.rename(FILE + '.tmp', FILE, () => {}); }); }, 1000);
-}
-const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
-const authLabel = (e) => e.auth === 'OTP' ? `Rider code ${e.otp || ''}`.trim() : e.auth === 'RFID' ? 'Owner RFID' : e.auth === 'PASSCODE' ? 'Owner passcode'
-  : e.auth === 'REMOTE' ? 'Remote unlock (web)' : e.auth === 'MANUAL' ? 'Manual / forced' : e.auth === 'UNAUTHORIZED' ? 'Unauthorized opening' : (e.auth || '');
-const cleanName = (n) => String(n).replace(/[^ -~]|[,$*]/g, '').trim().slice(0, 16);
-const tsOf = (epoch, fallback) => (epoch > 0 ? epoch * 1000 : fallback);
 
-module.exports = function parcelApi({ requireOwner } = {}) {
-  const owner = requireOwner || ((req, res, next) => next());   // REPLACE with real auth in production
-  const r = express.Router();
-
-  const deviceAuth = (req, res, next) => {
-    const k = Buffer.from(String(req.get('X-Device-Key') || ''));
-    const want = Buffer.from(process.env.DEVICE_KEY || '');
-    if (!want.length || k.length !== want.length || !crypto.timingSafeEqual(k, want)) return res.status(401).json({ error: 'bad device key' });
-    next();
-  };
-
-  // ---------------- device endpoints ----------------
-  r.post('/device/sync', deviceAuth, (req, res) => {
-    const b = req.body || {}, now = Date.now(), cfg = db.cfg;
-    const prev = db.state || {};
-    db.state = { ...b, last_seen: now, door_changed: prev.door === b.door && prev.door_changed ? prev.door_changed : now };
-    db.otpMap = db.otpMap || {};
-    const seen = {};
-    for (const o of b.otps || []) {                       // dashboard "RIDER OTP" card: most recently changed code
-      seen[o.code] = o.status;
-      if (db.otpMap[o.code] !== o.status) db.otpLast = { code: o.code, status: o.status === 'EXPIRED' && db.otpMap[o.code] === 'USED' ? 'USED' : o.status, ts: now };
-    }
-    db.otpMap = seen;
-    if (b.periodic) { db.telemetry.push({ ts: now, mode: b.mode, door: b.door, ir: b.ir, weight_g: b.weight_g }); if (db.telemetry.length > 500) db.telemetry.shift(); }
-    if (b.ack_unlock && cfg.unlock && cfg.unlock.id === b.ack_unlock.id) { cfg.unlock = null; }
-    if (b.ack_test && cfg.test && cfg.test.id === b.ack_test.id) { cfg.test = null; }
-    if (cfg.unlock && now > cfg.unlock.expires) cfg.unlock = null;
-    saveSoon();
-    res.json({
-      mode: cfg.mode, rfid_uid: cfg.rfid_uid, passcode_hash: cfg.passcode_hash, owner_name: cfg.owner_name || '',
-      unlock: cfg.unlock ? { id: cfg.unlock.id, ttl_s: Math.max(0, Math.round((cfg.unlock.expires - now) / 1000)) } : null,
-      test: cfg.test ? { id: cfg.test.id, target: cfg.test.target } : null,
-    });
-  });
-
-  r.post('/device/events', deviceAuth, (req, res) => {
-    const now = Date.now(); let n = 0;
-    for (const e of (req.body && req.body.events) || []) {
-      if (e.kind === 'sleep') {
-        db.sleep.push({ id: db.seq++, reason: e.reason, sleep_start: tsOf(e.sleep_start, now - (e.duration_ms || 0)), wake: tsOf(e.wake, now), duration_ms: e.duration_ms || 0 });
-        if (db.sleep.length > 1000) db.sleep.shift();
-      } else {
-        const closed = tsOf(e.closed, now);
-        db.logs.push({ id: db.seq++, opened: e.opened > 0 ? e.opened * 1000 : null, closed, weight_g: e.weight_g ?? null,
-          ir_confirmed: e.ir_confirmed ?? null, auth: e.auth || '', auth_label: authLabel(e), event: e.event || 'Door event', otp: e.otp || '', result: e.result || '', received: now });
-        if (db.logs.length > 5000) db.logs.shift();
-      }
-      n++;
-    }
-    saveSoon();
-    res.json({ ok: true, accepted: n });
-  });
-
-  // ---------------- owner / dashboard endpoints ----------------
-  r.get('/state', owner, (req, res) => {
-    const s = db.state || {}, now = Date.now();
-    res.json({
-      online: !!s.last_seen && now - s.last_seen < 8000, last_seen: s.last_seen || null,
-      reed: s.door === 'OPEN' ? 'OPEN' : 'LOCKED', ir: s.ir ? 'PARCEL PRESENT' : 'NO PARCEL', weight_g: s.weight_g ?? 0,
-      device_mode: s.mode || null, desired_mode: db.cfg.mode, uno_awake: !!s.uno_awake, queued: s.queued || 0,
-      reed_updated: s.door_changed || s.last_seen || null,
-      otp_summary: db.otpLast || null,                    // { code, status, ts }
-      otps: s.otps || [], rfid_uid: db.cfg.rfid_uid, owner_name: db.cfg.owner_name || '', passcode_set: !!db.cfg.passcode_hash,
-      unlock_pending: !!(db.cfg.unlock && now < db.cfg.unlock.expires),
-    });
-  });
-
-  r.get('/logs', owner, (req, res) => res.json(filterLogs(req.query)));
-  r.get('/logs.csv', owner, (req, res) => {
-    const rows = filterLogs(req.query);
-    const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const iso = (t) => (t ? new Date(t).toISOString() : '');
-    const csv = ['OPENED,CLOSED,WEIGHT (G),IR CONFIRMED,AUTH METHOD,EVENT,OTP,RESULT']
-      .concat(rows.map((l) => [iso(l.opened), iso(l.closed), l.weight_g ?? '', l.ir_confirmed == null ? '' : l.ir_confirmed ? 'YES' : 'NO', l.auth_label || l.auth, l.event, l.otp, l.result].map(q).join(','))).join('\n');
-    res.set({ 'Content-Type': 'text/csv', 'Content-Disposition': 'attachment; filename="parcel-log.csv"' }).send(csv);
-  });
-  function filterLogs(qs) {
-    const s = (qs.search || '').toLowerCase(), ev = qs.event || '';
-    const from = qs.from ? Date.parse(qs.from + 'T00:00:00') : -Infinity, to = qs.to ? Date.parse(qs.to + 'T23:59:59') : Infinity;
-    return db.logs.filter((l) => (!ev || l.event === ev) && l.closed >= from && l.closed <= to && (!s || JSON.stringify(l).toLowerCase().includes(s))).sort((a, b) => b.closed - a.closed);
+function eventRecord(event, id, now) {
+  if (event.kind === 'sleep') {
+    return {
+      id,
+      reason: event.reason || '',
+      sleep_start: new Date(tsOf(event.sleep_start, now - (event.duration_ms || 0))).toISOString(),
+      wake: new Date(tsOf(event.wake, now)).toISOString(),
+      duration_ms: Number(event.duration_ms) || 0,
+      received_at: new Date(now).toISOString(),
+    };
   }
 
-  r.get('/sleep-log', owner, (req, res) => res.json(db.sleep.slice().reverse()));
+  const closed = tsOf(event.closed, now);
+  const eventName = event.event || 'Door event';
+  const eventType = event.auth === 'UNAUTHORIZED'
+    ? 'INTRUSION_ALERT'
+    : eventName === 'Deposit'
+      ? 'DEPOSIT'
+      : eventName === 'Retrieval'
+        ? 'RETRIEVAL'
+        : 'DOOR_EVENT';
 
-  r.post('/rfid', owner, (req, res) => {
-    const uid = String((req.body && req.body.uid) || '').replace(/[^0-9a-fA-F]/g, '').toUpperCase();
-    if (uid.length < 8 || uid.length > 20) return res.status(400).json({ error: 'UID must be 8-20 hex chars' });
-    db.cfg.rfid_uid = uid;
-    if (req.body && typeof req.body.name === 'string') db.cfg.owner_name = cleanName(req.body.name);
-    saveSoon(); res.json({ ok: true, rfid_uid: uid, owner_name: db.cfg.owner_name || '' });
-  });
-  // Name shown on the box LCD as "Welcome, <name>" after an owner unlock (card, passcode or web)
-  r.post('/owner-name', owner, (req, res) => {
-    const n = cleanName((req.body && req.body.name) || '');
-    if (!n) return res.status(400).json({ error: 'name required (max 16 chars)' });
-    db.cfg.owner_name = n; saveSoon(); res.json({ ok: true, owner_name: n });
-  });
-  r.delete('/rfid', owner, (req, res) => { db.cfg.rfid_uid = ''; saveSoon(); res.json({ ok: true }); });
+  return {
+    id,
+    weight_grams: event.weight_g ?? null,
+    door_status: 'CLOSED',
+    door_opened_at: event.opened > 0 ? new Date(event.opened * 1000).toISOString() : null,
+    door_closed_at: new Date(closed).toISOString(),
+    rfid_uid: event.rfid_uid || null,
+    ir_parcel_present: event.ir_confirmed ?? null,
+    rider_code_used: event.auth === 'OTP' ? (event.otp || null) : null,
+    event_type: eventType,
+    timestamp: new Date(closed).toISOString(),
+    auth_method: authLabel(event),
+    auth: event.auth || '',
+    event: eventName,
+    otp: event.otp || '',
+    result: event.result || '',
+    received_at: new Date(now).toISOString(),
+  };
+}
 
-  r.post('/passcode', owner, (req, res) => {
-    const p = String((req.body && req.body.passcode) || '');
-    if (!/^\d{6}$/.test(p)) return res.status(400).json({ error: 'passcode must be exactly 6 digits' });
-    db.cfg.passcode_hash = sha(SALT + p); saveSoon(); res.json({ ok: true });
-  });
+function mapValues(value) {
+  return Object.values(value || {});
+}
 
-  r.post('/unlock', owner, (req, res) => {
-    db.cfg.unlock = { id: db.seq++, expires: Date.now() + UNLOCK_TTL_MS };   // one-shot, cleared on device ack
-    saveSoon(); res.json({ ok: true, expires_in_s: UNLOCK_TTL_MS / 1000 });
-  });
+function filterLogs(query, logs) {
+  const search = String(query.search || query.q || '').toLowerCase();
+  const event = String(query.event || query.event_type || '').toUpperCase();
+  const from = query.from ? Date.parse(query.from) : -Infinity;
+  const to = query.to ? Date.parse(query.to) : Infinity;
+  return logs
+    .filter((log) => {
+      const time = Date.parse(log.timestamp || log.closed || '');
+      const typeMatches = !event || log.event_type === event || log.event === event;
+      return typeMatches && time >= from && time <= to
+        && (!search || JSON.stringify(log).toLowerCase().includes(search));
+    })
+    .sort((a, b) => Date.parse(b.timestamp || b.closed || 0) - Date.parse(a.timestamp || a.closed || 0));
+}
 
-  r.post('/mode', owner, (req, res) => {
-    const m = String((req.body && req.body.mode) || '').toUpperCase();
-    if (!['AUTO', 'MAINTENANCE', 'SLEEP'].includes(m)) return res.status(400).json({ error: 'mode must be AUTO | MAINTENANCE | SLEEP' });
-    db.cfg.mode = m; saveSoon(); res.json({ ok: true, mode: m });       // AUTO after SLEEP = WAKE
-  });
+module.exports = function parcelApi({ requireOwner } = {}) {
+  const owner = requireOwner || ((req, res) => res.status(401).json({ error: 'Owner authentication is not configured' }));
+  const router = express.Router();
 
-  r.post('/maintenance/test', owner, (req, res) => {
-    const t = String((req.body && req.body.target) || '').toUpperCase();
-    if (!['SOLENOID', 'BUZZER', 'LCD', 'TARE'].includes(t)) return res.status(400).json({ error: 'bad target' });
-    if (db.cfg.mode !== 'MAINTENANCE') return res.status(409).json({ error: 'switch to MAINTENANCE first' });
-    db.cfg.test = { id: db.seq++, target: t }; saveSoon(); res.json({ ok: true });
-  });
+  const deviceAuth = (req, res, next) => {
+    const provided = Buffer.from(String(req.get('X-Device-Key') || ''));
+    const expected = Buffer.from(process.env.DEVICE_KEY || '');
+    if (!expected.length || provided.length !== expected.length || !crypto.timingSafeEqual(provided, expected)) {
+      return res.status(401).json({ error: 'bad device key' });
+    }
+    return next();
+  };
 
-  return r;
+  router.post('/device/sync', deviceAuth, asyncRoute(async (req, res) => {
+    const body = req.body || {};
+    const now = Date.now();
+    const stateRef = deviceRef.child('state');
+    const previous = (await stateRef.get()).val() || {};
+    const configRef = deviceRef.child('config');
+    const metaRef = deviceRef.child('meta');
+
+    await stateRef.set({
+      ...body,
+      last_seen: now,
+      door_changed: previous.door === body.door && previous.door_changed ? previous.door_changed : now,
+    });
+
+    const otpMapRef = metaRef.child('otp_map');
+    const previousOtpMap = (await otpMapRef.get()).val() || {};
+    const nextOtpMap = {};
+    let otpLast = null;
+    for (const otp of Array.isArray(body.otps) ? body.otps : []) {
+      if (!otp || typeof otp.code !== 'string') continue;
+      nextOtpMap[otp.code] = otp.status;
+      if (previousOtpMap[otp.code] !== otp.status) {
+        otpLast = {
+          code: otp.code,
+          status: otp.status === 'EXPIRED' && previousOtpMap[otp.code] === 'USED' ? 'USED' : otp.status,
+          ts: now,
+        };
+      }
+    }
+    await otpMapRef.set(nextOtpMap);
+    if (otpLast) await metaRef.child('otp_last').set(otpLast);
+
+    await configRef.transaction((current) => {
+      const config = { ...defaultConfig, ...(current || {}) };
+      if (body.ack_unlock && config.unlock && config.unlock.id === body.ack_unlock.id) {
+        config.last_unlock = {
+          id: config.unlock.id,
+          result: body.ack_unlock.result || '',
+          reported_at: now,
+        };
+        config.unlock = null;
+      }
+      if (body.ack_test && config.test && config.test.id === body.ack_test.id) {
+        config.last_test = {
+          id: config.test.id,
+          target: config.test.target,
+          result: body.ack_test.result || '',
+          weight_g: Number.isFinite(Number(body.weight_g)) ? Number(body.weight_g) : null,
+          ir: typeof body.ir === 'boolean' ? body.ir : null,
+          reported_at: now,
+        };
+        config.test = null;
+      }
+      if (config.unlock && now > config.unlock.expires) {
+        config.last_unlock = { id: config.unlock.id, result: 'EXPIRED', reported_at: now };
+        config.unlock = null;
+      }
+      return config;
+    });
+
+    const config = await getConfig();
+    res.json({
+      mode: config.mode,
+      rfid_uid: config.rfid_uid,
+      passcode_hash: config.passcode_hash,
+      owner_name: config.owner_name || '',
+      unlock: config.unlock
+        ? { id: config.unlock.id, ttl_s: Math.max(0, Math.round((config.unlock.expires - now) / 1000)) }
+        : null,
+      test: config.test ? { id: config.test.id, target: config.test.target } : null,
+    });
+  }));
+
+  router.post('/device/events', deviceAuth, asyncRoute(async (req, res) => {
+    const events = req.body && Array.isArray(req.body.events) ? req.body.events : [];
+    if (events.length > 100 || events.some((event) => !event || typeof event !== 'object' || Array.isArray(event))) {
+      return res.status(400).json({ error: 'events must be an array of at most 100 event objects' });
+    }
+    const now = Date.now();
+    const writes = events.map((event) => {
+      const id = stableEventId(event);
+      const record = eventRecord(event, id, now);
+      const path = event.kind === 'sleep' ? 'sleep' : 'events';
+      return deviceRef.child(`${path}/${id}`).set(record);
+    });
+    await Promise.all(writes);
+    res.json({ ok: true, accepted: events.length });
+  }));
+
+  router.get('/state', owner, asyncRoute(async (req, res) => {
+    const [stateSnapshot, config, otpSnapshot] = await Promise.all([
+      deviceRef.child('state').get(),
+      getConfig(),
+      deviceRef.child('meta/otp_last').get(),
+    ]);
+    const state = stateSnapshot.val() || {};
+    const now = Date.now();
+    res.json({
+      online: !!state.last_seen && now - state.last_seen < 8000,
+      last_seen: state.last_seen || null,
+      reed: state.door === 'OPEN' ? 'OPEN' : 'LOCKED',
+      ir: state.ir ? 'PARCEL PRESENT' : 'NO PARCEL',
+      weight_g: state.weight_g ?? 0,
+      device_mode: state.mode || null,
+      desired_mode: config.mode,
+      uno_awake: !!state.uno_awake,
+      queued: state.queued || 0,
+      reed_updated: state.door_changed || state.last_seen || null,
+      otp_summary: otpSnapshot.val() || null,
+      otps: state.otps || [],
+      rfid_uid: config.rfid_uid,
+      owner_name: config.owner_name || '',
+      passcode_set: !!config.passcode_hash,
+      unlock_pending: !!(config.unlock && now < config.unlock.expires),
+      unlock: config.unlock || null,
+      user: req.user ? { name: req.user.name, assigned_rfid_uid: config.rfid_uid } : null,
+    });
+  }));
+
+  router.get('/logs', owner, asyncRoute(async (req, res) => {
+    const snapshot = await deviceRef.child('events').orderByChild('timestamp').limitToLast(5000).get();
+    res.json(filterLogs(req.query, mapValues(snapshot.val())));
+  }));
+
+  router.get('/logs.csv', owner, asyncRoute(async (req, res) => {
+    const snapshot = await deviceRef.child('events').orderByChild('timestamp').limitToLast(5000).get();
+    const rows = filterLogs(req.query, mapValues(snapshot.val()));
+    const quote = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+    const columns = ['OPENED,CLOSED,WEIGHT (G),IR CONFIRMED,AUTH METHOD,EVENT,OTP,RESULT'];
+    rows.forEach((row) => {
+      columns.push([
+        row.door_opened_at,
+        row.door_closed_at || row.timestamp,
+        row.weight_grams,
+        row.ir_parcel_present == null ? '' : row.ir_parcel_present ? 'YES' : 'NO',
+        row.auth_method || row.auth,
+        row.event,
+        row.otp,
+        row.result,
+      ].map(quote).join(','));
+    });
+    res.set({ 'Content-Type': 'text/csv', 'Content-Disposition': 'attachment; filename="parcel-log.csv"' });
+    res.send(columns.join('\n'));
+  }));
+
+  router.get('/sleep-log', owner, asyncRoute(async (req, res) => {
+    const snapshot = await deviceRef.child('sleep').get();
+    res.json(mapValues(snapshot.val()).sort((a, b) => Date.parse(b.wake) - Date.parse(a.wake)));
+  }));
+
+  router.post('/rfid', owner, asyncRoute(async (req, res) => {
+    const uid = String((req.body && (req.body.uid || req.body.assigned_rfid_uid)) || '')
+      .replace(/[^0-9a-fA-F]/g, '').toUpperCase();
+    if (uid && (uid.length < 8 || uid.length > 20)) {
+      return res.status(400).json({ error: 'UID must be 8-20 hex chars' });
+    }
+    const config = { rfid_uid: uid };
+    if (req.body && typeof req.body.name === 'string') config.owner_name = cleanName(req.body.name);
+    await deviceRef.child('config').update(config);
+    res.json({ ok: true, rfid_uid: uid, owner_name: config.owner_name || '' });
+  }));
+
+  router.post('/owner-name', owner, asyncRoute(async (req, res) => {
+    const name = cleanName((req.body && req.body.name) || '');
+    if (!name) return res.status(400).json({ error: 'name required (max 16 chars)' });
+    await deviceRef.child('config/owner_name').set(name);
+    res.json({ ok: true, owner_name: name });
+  }));
+
+  router.delete('/rfid', owner, asyncRoute(async (req, res) => {
+    await deviceRef.child('config/rfid_uid').set('');
+    res.json({ ok: true });
+  }));
+
+  router.post('/passcode', owner, asyncRoute(async (req, res) => {
+    const passcode = String((req.body && req.body.passcode) || '');
+    if (!/^\d{6}$/.test(passcode)) return res.status(400).json({ error: 'passcode must be exactly 6 digits' });
+    if (!process.env.PASS_SALT) throw new Error('PASS_SALT is required to set the owner passcode');
+    await deviceRef.child('config/passcode_hash').set(sha(process.env.PASS_SALT + passcode));
+    res.json({ ok: true });
+  }));
+
+  router.post('/unlock', owner, asyncRoute(async (req, res) => {
+    const id = await nextId('command_seq');
+    const unlock = { id, expires: Date.now() + UNLOCK_TTL_MS };
+    await deviceRef.child('config/unlock').set(unlock);
+    res.json({ ok: true, id, expires_in_s: UNLOCK_TTL_MS / 1000 });
+  }));
+
+  router.post('/mode', owner, asyncRoute(async (req, res) => {
+    const mode = String((req.body && req.body.mode) || '').toUpperCase();
+    if (!['AUTO', 'MAINTENANCE', 'SLEEP'].includes(mode)) {
+      return res.status(400).json({ error: 'mode must be AUTO | MAINTENANCE | SLEEP' });
+    }
+    await deviceRef.child('config/mode').set(mode);
+    res.json({ ok: true, mode });
+  }));
+
+  router.post('/maintenance/test', owner, asyncRoute(async (req, res) => {
+    const target = String((req.body && req.body.target) || '').toUpperCase();
+    if (!['SOLENOID', 'BUZZER', 'LCD', 'TARE'].includes(target)) {
+      return res.status(400).json({ error: 'bad target' });
+    }
+    const config = await getConfig();
+    if (config.mode !== 'MAINTENANCE') return res.status(409).json({ error: 'switch to MAINTENANCE first' });
+    const id = await nextId('command_seq');
+    await deviceRef.child('config/test').set({ id, target });
+    res.json({ ok: true, id });
+  }));
+
+  return router;
 };

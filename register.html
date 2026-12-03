@@ -25,7 +25,7 @@
                 <div class="panel-inner">
                     <p class="kicker">Owner account</p>
                     <h1>Register</h1>
-                    <p class="hint" id="closed" hidden>Registration is closed. The box already has an owner. To add the team, set ALLOW_REGISTRATION=true in .env, create the accounts, then set it back to false.</p>
+                    <p class="hint" id="closed" hidden>Owner setup is closed. The parcel box already has an owner.</p>
                     <label>Name
                         <input name="name" type="text" autocomplete="name" required minlength="2" maxlength="80">
                     </label>
@@ -35,6 +35,13 @@
                     <label>Password
                         <input name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="72">
                     </label>
+                    <label>One-time owner setup token
+                        <input name="setup_token" type="password" autocomplete="off" required>
+                    </label>
+                    <label>Owner RFID UID
+                        <input name="owner_rfid_uid" type="text" inputmode="text" spellcheck="false" autocomplete="off" required maxlength="24" placeholder="A1B2C3D4">
+                    </label>
+                    <p class="hint">This creates the single owner account and registers its RFID card with the parcel box. Do not share the setup token.</p>
                     <p class="form-error" id="error" hidden></p>
                     <button class="btn" type="submit">Create account</button>
                     <p class="switch">Already registered? <a href="/login">Log in</a></p>
@@ -72,6 +79,8 @@
                         name: form.name.value,
                         email: form.email.value,
                         password: form.password.value,
+                        setup_token: form.setup_token.value,
+                        owner_rfid_uid: form.owner_rfid_uid.value,
                     }),
                 });
                 const data = await res.json().catch(() => ({}));

@@ -48,6 +48,16 @@
 
         <div class="banner" id="alert" hidden>Intrusion alert — the latest event had no verified RFID card or rider code.</div>
 
+        <section class="control" aria-label="Box mode controls">
+            <h3>Box mode</h3>
+            <p class="hint" id="modeMessage" role="status">Loading current mode…</p>
+            <div class="inline">
+                <button class="btn" id="modeAuto" type="button">Auto</button>
+                <button class="btn" id="modeMaintenance" type="button">Maintenance</button>
+                <button class="btn ghost" id="modeSleepWake" type="button">Sleep / Wake</button>
+            </div>
+        </section>
+
         <section class="controls">
             <form class="control" id="rfidForm">
                 <h3>Owner RFID</h3>
@@ -56,9 +66,8 @@
                         <input id="rfid" name="rfid" maxlength="24" spellcheck="false" autocomplete="off" placeholder="A1B2C3D4">
                     </label>
                     <button class="btn" type="submit">Save card</button>
-                    <button class="btn ghost" id="clearRfid" type="button">Clear</button>
                 </div>
-                <p class="hint" id="rfidHint">The ESP32 receives this UID on its next command poll.</p>
+                <p class="hint" id="rfidHint">The owner RFID is required for dashboard access and is sent to the ESP32 on its next poll.</p>
             </form>
             <div class="control">
                 <h3>Remote unlock</h3>
@@ -117,7 +126,7 @@
     </div>
 
     <script>
-        const view = { page: 1, pages: 1 };
+        const view = { page: 1, pages: 1, mode: 'AUTO' };
 
         function esc(value) {
             return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
@@ -154,18 +163,29 @@
             return search;
         }
 
-        function eventLabel(type) {
+        function eventLabel(row) {
+            if (row.auth === 'RFID' && row.result === 'UNREGISTERED CARD') return 'RFID Unrecognized';
+            if (row.auth === 'RFID' && row.event === 'Retrieval' && row.result === 'OK') return 'Successfully unlocked';
             return ({
                 DEPOSIT: 'Deposit',
                 RETRIEVAL: 'Retrieval',
                 DOOR_EVENT: 'Door event',
                 INTRUSION_ALERT: 'Intrusion alert',
-            })[type] || type;
+            })[row.event_type] || row.event_type;
+        }
+
+        function modeSentence(mode) {
+            if (mode === 'MAINTENANCE') return 'The box is in Maintenance mode.';
+            if (mode === 'SLEEP') return 'The system will sleep now.';
+            return 'The box mode is Auto.';
         }
 
         function paintStatus(data) {
             const state = data.state || {};
             const device = data.device || {};
+            view.mode = device.mode || 'AUTO';
+            const observedMode = device.observed_mode ? ` Device reports ${device.observed_mode}.` : '';
+            document.getElementById('modeMessage').textContent = `${modeSentence(view.mode)}${observedMode}`;
             document.getElementById('deviceStatus').textContent = device.online
                 ? `Box online · Last contact ${fmt(device.last_seen)}${device.firmware_version ? ` · Firmware ${device.firmware_version}` : ''}`
                 : device.last_seen
@@ -238,7 +258,6 @@
                 document.getElementById('who').textContent = 'Guest';
                 document.getElementById('logout').textContent = 'Log in';
                 document.getElementById('rfid').disabled = true;
-                document.getElementById('clearRfid').disabled = true;
                 document.getElementById('rfidHint').textContent = 'Sign in to manage the owner RFID card.';
                 document.getElementById('unlock').disabled = true;
                 document.getElementById('unlockHint').textContent = 'Sign in to queue a remote unlock.';
@@ -251,9 +270,10 @@
             document.getElementById('empty').hidden = logs.length > 0;
             body.innerHTML = logs.map((row) => {
                 const ir = row.ir_parcel_present == null ? '—' : (row.ir_parcel_present ? 'Yes' : 'No');
-                const event = row.event_type === 'INTRUSION_ALERT'
-                    ? `<span class="pill">${esc(eventLabel(row.event_type))}</span>`
-                    : esc(eventLabel(row.event_type));
+                const label = eventLabel(row);
+                const event = row.event_type === 'INTRUSION_ALERT' || label === 'RFID Unrecognized'
+                    ? `<span class="pill">${esc(label)}</span>`
+                    : esc(label);
                 const opened = row.door_opened_at || row.timestamp;
                 return `<tr class="${row.event_type === 'INTRUSION_ALERT' ? 'alert' : ''}">
                     <td>${esc(fmt(opened))}</td>
@@ -275,6 +295,10 @@
             const res = await fetch(`/api/dashboard/logs?${params()}`, { credentials: 'same-origin' });
             if (res.status === 401) {
                 window.location.href = '/login';
+                return;
+            }
+            if (res.status === 403) {
+                window.location.href = '/';
                 return;
             }
             const data = await res.json().catch(() => ({}));
@@ -316,6 +340,10 @@
                 window.location.href = '/login';
                 return;
             }
+            if (res.status === 403) {
+                window.location.href = '/';
+                return;
+            }
             if (!res.ok) {
                 document.getElementById('deviceStatus').textContent = 'Could not export logs.';
                 return;
@@ -350,18 +378,6 @@
             load().catch(showLoadError);
         });
 
-        document.getElementById('clearRfid').addEventListener('click', async () => {
-            document.getElementById('rfid').value = '';
-            const res = await fetch('/api/dashboard/rfid', {
-                method: 'POST',
-                credentials: 'same-origin',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ assigned_rfid_uid: '' }),
-            });
-            if (res.status === 401) return window.location.href = '/login';
-            load().catch(showLoadError);
-        });
-
         document.getElementById('unlock').addEventListener('click', async () => {
             const hint = document.getElementById('unlockHint');
             if (!window.confirm('Unlock the parcel box now?')) return;
@@ -382,6 +398,91 @@
                 ? 'An unlock is already waiting for the box.'
                 : `Unlock #${data.id} is waiting for the ESP32.`;
             load().catch(showLoadError);
+        });
+
+        async function postJson(url, body) {
+            const res = await fetch(url, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.status === 401) {
+                window.location.href = '/login';
+                throw new Error('Sign in required');
+            }
+            if (res.status === 403) {
+                window.location.href = '/';
+                throw new Error('Owner access is required');
+            }
+            if (!res.ok) throw new Error(data.error || 'The request failed');
+            return data;
+        }
+
+        async function waitForMaintenanceResult(id) {
+            for (let attempt = 0; attempt < 20; attempt += 1) {
+                const res = await fetch('/api/dashboard/logs?page=1&limit=1', { credentials: 'same-origin' });
+                if (res.status === 401) {
+                    window.location.href = '/login';
+                    throw new Error('Sign in required');
+                }
+                if (res.status === 403) {
+                    window.location.href = '/';
+                    throw new Error('Owner access is required');
+                }
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.error || 'Could not read the maintenance result');
+                const result = data.maintenance_test;
+                if (result && String(result.id) === String(id) && result.result) return result;
+                await new Promise((resolve) => window.setTimeout(resolve, 1500));
+            }
+            return null;
+        }
+
+        async function changeMode(mode) {
+            const announcement = modeSentence(mode);
+            const prompt = mode === 'MAINTENANCE'
+                ? 'The box is in Maintenance mode. Continue with a sensor check and load-cell re-tare?'
+                : mode === 'SLEEP'
+                    ? 'The system will sleep now. Continue?'
+                    : 'The box mode is Auto. Switch to Auto mode?';
+            if (!window.confirm(prompt)) return;
+
+            const message = document.getElementById('modeMessage');
+            message.textContent = announcement;
+            document.querySelectorAll('#modeAuto, #modeMaintenance, #modeSleepWake').forEach((button) => { button.disabled = true; });
+            try {
+                await postJson('/api/mode', { mode });
+                if (mode === 'MAINTENANCE') {
+                    message.textContent = 'The box is in Maintenance mode. Checking sensors and re-taring the load cell…';
+                    const command = await postJson('/api/maintenance/test', { target: 'TARE' });
+                    const result = await waitForMaintenanceResult(command.id);
+                    if (result) {
+                        const weight = result.weight_g == null ? 'Unavailable' : `${grams(result.weight_g)} g`;
+                        const ir = result.ir == null ? 'Unavailable' : result.ir ? 'Parcel present' : 'No parcel detected';
+                        const tare = result.result === 'OK' ? 'Successful' : `Failed (${result.result})`;
+                        window.alert(`Maintenance sensor check\\nWeight: ${weight}\\nIR sensor: ${ir}\\nLoad-cell tare: ${tare}`);
+                        message.textContent = `The box is in Maintenance mode. Sensor check complete; load-cell tare ${tare.toLowerCase()}.`;
+                    } else {
+                        window.alert('Maintenance check is still pending. The device may be offline; check the box connection and try again.');
+                        message.textContent = 'The box is in Maintenance mode. Sensor check is still pending.';
+                    }
+                } else {
+                    message.textContent = announcement;
+                }
+                load().catch(showLoadError);
+            } catch (error) {
+                message.textContent = `Could not change box mode: ${error.message}`;
+            } finally {
+                document.querySelectorAll('#modeAuto, #modeMaintenance, #modeSleepWake').forEach((button) => { button.disabled = false; });
+            }
+        }
+
+        document.getElementById('modeAuto').addEventListener('click', () => changeMode('AUTO'));
+        document.getElementById('modeMaintenance').addEventListener('click', () => changeMode('MAINTENANCE'));
+        document.getElementById('modeSleepWake').addEventListener('click', () => {
+            changeMode(view.mode === 'SLEEP' ? 'AUTO' : 'SLEEP');
         });
 
         document.getElementById('logout').addEventListener('click', async () => {

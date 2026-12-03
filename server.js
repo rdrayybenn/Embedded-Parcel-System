@@ -15,6 +15,10 @@ if (!fs.existsSync(envPath)) {
         'ALLOW_REGISTRATION=',
         'DATABASE_PATH=./data/confidential-box.db',
         'DEVICE_ID=parcel-box-1',
+        'FIREBASE_DATABASE_URL=https://pareceive-77795-default-rtdb.asia-southeast1.firebasedatabase.app',
+        'GOOGLE_APPLICATION_CREDENTIALS=',
+        'DEVICE_KEY=',
+        'PASS_SALT=',
         'DEVICE_STALE_AFTER_MS=30000',
         '',
     ].join('\n');
