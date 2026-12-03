@@ -13,4 +13,4 @@
 #define DBG(...)
 #endif
 #define DEFAULT_OWNER_UID "A3F77F22"            // used until the dashboard syncs a card; copy your UID from the "[rfid] scanned" log line
-#define PASS_SALT   "pareceive|"                 // owner passcode hash = sha256(PASS_SALT + passcode)
+#define PASS_SALT   "pareceive|123456"                 // owner passcode hash = sha256(PASS_SALT + passcode)

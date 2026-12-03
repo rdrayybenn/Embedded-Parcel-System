@@ -2,9 +2,8 @@
 #include <Arduino.h>
 // ================= ESP32 38-PIN DEVKIT PIN MAP =================
 // RESOLVED GPIO15 CONFLICT (must match Uno_ParcelBox/Pins.h):
-//   GPIO17 = WAKE pulse to Uno D2 (INT0), idle HIGH, 20 ms active-LOW pulse. (GPIO15 is a strapping pin:
-//            it must be HIGH/floating at boot, which the idle-HIGH Uno input satisfies.)
-//   GPIO15 = UART2 TX -> Uno D4 (SoftwareSerial RX)
+//   GPIO17 = WAKE pulse to Uno D2 (INT0), idle HIGH, 20 ms active-LOW pulse.
+//   GPIO15 = UART2 TX -> Uno D4 (SoftwareSerial RX); verify its reset strapping is not affected by wiring.
 //   GPIO16 = UART2 RX <- Uno D7 through 1k/2k divider (5V -> 3.3V)
 const uint8_t PIN_WAKE_UNO = 17;  // GPIO17 = WAKE pulse to Uno D2 (INT0), idle HIGH, 20 ms active-LOW pulse
 const uint8_t UART2_TX     = 15;

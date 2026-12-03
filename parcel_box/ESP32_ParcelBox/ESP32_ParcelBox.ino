@@ -1,5 +1,5 @@
 // ===== ESP32_ParcelBox.ino : network master, lock + security controller (3.3V) =====
-// PIN MAP (see Pins.h): GPIO15 = wake pulse -> Uno D2 | GPIO17 = UART2 TX -> Uno D4 | GPIO16 = UART2 RX <- Uno D7 (1k/2k divider)
+// PIN MAP (see Pins.h): GPIO17 = wake pulse -> Uno D2 | GPIO15 = UART2 TX -> Uno D4 | GPIO16 = UART2 RX <- Uno D7 (1k/2k divider)
 //                       GPIO32 relay (active-LOW) | GPIO35 reed | RC522: SS5 RST23 SCK18 MOSI19 MISO21
 #include "Pins.h"
 #include "Config.h"

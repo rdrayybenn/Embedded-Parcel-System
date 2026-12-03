@@ -1,5 +1,5 @@
 // ===== Uno_ParcelBox.ino : UI + sensor co-processor (5V) =====
-// PIN MAP (see Pins.h):  D2=INT0 web wake (from ESP32 GPIO15) | D3=INT1 keypad col 4 | D4=SW-RX (ESP32 GPIO17)
+// PIN MAP (see Pins.h):  D2=INT0 web wake (from ESP32 GPIO17) | D3=INT1 keypad col 4 | D4=SW-RX (ESP32 GPIO15)
 //                        D7=SW-TX (-> 1k/2k divider -> ESP32 GPIO16) | D5 buzzer | A0/A1 HX711 | A2 IR | A4/A5 LCD
 #include "Pins.h"
 #include "ParcelSensors.h"

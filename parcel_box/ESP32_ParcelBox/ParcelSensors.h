@@ -31,9 +31,10 @@ class RfidReader {            // RC522 on custom SPI pins
  public:
   RfidReader(uint8_t ss, uint8_t rst, uint8_t sck, uint8_t miso, uint8_t mosi);
   void begin();
-  bool poll(String& uidHex);  // non-blocking, 100 ms poll, 1.5 s same-card hold-off
+  bool poll(String& uidHex);  // non-blocking; reactivates halted cards and suppresses repeat reads while held
  private:
   MFRC522 _rc;
   uint8_t _ss, _sck, _miso, _mosi;
-  uint32_t _tPoll = 0, _tCard = 0;
+  String _lastUid;
+  uint32_t _tPoll = 0, _tLastCardSeen = 0;
 };

@@ -21,7 +21,7 @@ class UnoGateway {
   void update();                                   // wake-pulse timing, queue flush, retry
   bool poll(Frame& f);                             // next valid frame (bookkeeping already applied)
   void post(const char* cmd, const char* a1 = nullptr, const char* a2 = nullptr);  // send now, or queue + wake Uno
-  void requestWake();                              // non-blocking 20 ms active-LOW pulse on GPIO15 -> Uno INT0
+  void requestWake();                              // non-blocking 20 ms active-LOW pulse on GPIO17 -> Uno INT0
   bool awake() const { return _awake; }
   bool flushed() const { return _awake && _qn == 0; }
  private:

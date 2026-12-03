@@ -1,9 +1,9 @@
 #pragma once
 #include <Arduino.h>
 // ===================== ARDUINO UNO PIN MAP =====================
-// RESOLVED GPIO15 CONFLICT (must match ESP32_ParcelBox/Pins.h):
-//   ESP32 GPIO15 (wake, active-LOW pulse)  -> Uno D2 (INT0)
-//   ESP32 GPIO17 (UART2 TX, 3.3V)          -> Uno D4 (SoftwareSerial RX)
+// ESP32_ParcelBox/Pins.h wiring:
+//   ESP32 GPIO17 (wake, active-LOW pulse)  -> Uno D2 (INT0)
+//   ESP32 GPIO15 (UART2 TX, 3.3V)          -> Uno D4 (SoftwareSerial RX)
 //   Uno D7 (SoftwareSerial TX, 5V) -> 1k -> node -> ESP32 GPIO16 (UART2 RX); node -> 2k -> GND
 const uint8_t PIN_WAKE_WEB = 2;    // INT0
 const uint8_t PIN_WAKE_KEY = 3;    // INT1 = keypad column 4
