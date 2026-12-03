@@ -40,6 +40,8 @@
             <div class="device-status-meta">
                 <span>Last check-in</span>
                 <strong id="deviceStatusTime">No contact yet</strong>
+                <span>Arduino Uno</span>
+                <strong id="unoAwakeStatus">Waiting for box status</strong>
             </div>
         </section>
         <section class="cards" aria-label="Live status">
@@ -198,6 +200,9 @@
         function eventLabel(row) {
             if (row.auth === 'RFID' && row.result === 'UNREGISTERED CARD') return 'RFID Unrecognized';
             if (row.auth === 'RFID' && row.event === 'Retrieval' && row.result === 'OK') return 'Successfully unlocked';
+            if (String(row.result || '').trim().toUpperCase() === 'UNLOCK TIMEOUT') {
+                return 'Unlock timed out — door never opened';
+            }
             return ({
                 DEPOSIT: 'Deposit',
                 RETRIEVAL: 'Retrieval',
@@ -224,6 +229,10 @@
             const staleAfter = Number(device.stale_after_ms) || 30000;
             const connected = Boolean(device.online) && hasContact && Date.now() - lastSeenTime <= staleAfter;
             const connectionState = connected ? 'online' : hasContact ? 'offline' : 'waiting';
+            const unoAwakeStatus = document.getElementById('unoAwakeStatus');
+            unoAwakeStatus.textContent = !connected || typeof state.uno_awake !== 'boolean'
+                ? 'Unknown'
+                : state.uno_awake ? 'Awake' : 'Sleeping';
             statusPanel.className = `device-status is-${connectionState}`;
             document.getElementById('deviceStatusTitle').textContent = connected
                 ? 'Parcel box is online'
@@ -322,11 +331,13 @@
             body.innerHTML = logs.map((row) => {
                 const ir = row.ir_parcel_present == null ? '—' : (row.ir_parcel_present ? 'Yes' : 'No');
                 const label = eventLabel(row);
-                const event = row.event_type === 'INTRUSION_ALERT' || label === 'RFID Unrecognized'
+                const highlighted = row.event_type === 'INTRUSION_ALERT'
+                    || label === 'Unlock timed out — door never opened';
+                const event = highlighted || label === 'RFID Unrecognized'
                     ? `<span class="pill">${esc(label)}</span>`
                     : esc(label);
                 const opened = row.door_opened_at || row.timestamp;
-                return `<tr class="${row.event_type === 'INTRUSION_ALERT' ? 'alert' : ''}">
+                return `<tr class="${highlighted ? 'alert' : ''}">
                     <td>${esc(fmt(opened))}</td>
                     <td>${esc(fmt(row.door_closed_at))}</td>
                     <td>${esc(grams(row.weight_grams))}</td>

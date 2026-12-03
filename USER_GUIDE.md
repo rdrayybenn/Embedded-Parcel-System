@@ -101,6 +101,8 @@ registration is closed; an existing owner should sign in instead.
   Check box power, Wi-Fi, and the server connection.
 - **Waiting:** the dashboard has not received a first check-in yet.
 - **Door:** shows whether the door is locked or open.
+- **Arduino Uno:** shows whether the Uno is awake or sleeping. It shows
+  **Unknown** if the box is offline or has not reported its state.
 - **IR sensor:** shows whether the sensor detects a parcel.
 - **HX711 load cell:** shows the latest valid weight. A dash means no valid
   reading is available; `0 g` can be a real empty reading or the result of a
@@ -191,6 +193,8 @@ Common event labels include:
 - **Successfully unlocked:** the registered RFID card unlocked the box.
 - **RFID Unrecognized:** a card was presented but was not registered.
 - **Door event:** may be a remote unlock or an unsuccessful door operation.
+- **Unlock timed out — door never opened:** the lock relay was activated, but
+  the door sensor did not detect the door opening before the safety timeout.
 - **Intrusion alert:** the door was opened without recognized authorization.
   Check the box and contact the owner if the event was unexpected.
 

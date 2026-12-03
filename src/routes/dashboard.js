@@ -107,6 +107,7 @@ async function boxState(req, events) {
             parcel_label: parcelPresent == null ? 'Unknown' : parcelPresent ? 'Parcel present' : 'Empty',
             weight_grams: weightValid ? current.weight_g ?? null : null,
             weight_valid: weightValid,
+            uno_awake: typeof current.uno_awake === 'boolean' ? current.uno_awake : null,
             updated_at: lastSeen ? new Date(lastSeen).toISOString() : null,
             last_event: latestEvent?.event_type || null,
         },
