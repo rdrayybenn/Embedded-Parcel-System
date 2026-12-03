@@ -12,7 +12,7 @@ if (!fs.existsSync(envPath)) {
         `JWT_SECRET=${crypto.randomBytes(32).toString('hex')}`,
         `HARDWARE_API_KEY=${crypto.randomBytes(24).toString('hex')}`,
         'COOKIE_SECURE=',
-        'ALLOW_REGISTRATION=',
+        'OWNER_SETUP_TOKEN=',
         'DATABASE_PATH=./data/confidential-box.db',
         'DEVICE_ID=parcel-box-1',
         'FIREBASE_DATABASE_URL=https://pareceive-77795-default-rtdb.asia-southeast1.firebasedatabase.app',

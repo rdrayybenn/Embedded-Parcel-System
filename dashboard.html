@@ -22,7 +22,15 @@
             </nav>
         </header>
 
-        <p class="hint" id="deviceStatus" role="status">Waiting for box connection</p>
+        <section class="device-status is-waiting" id="deviceStatus" role="status" aria-live="polite">
+            <span class="device-status-light" aria-hidden="true"></span>
+            <div class="device-status-copy">
+                <p class="device-status-label">Device connection</p>
+                <strong id="deviceStatusTitle">Checking the parcel box…</strong>
+                <p id="deviceStatusDetail">Waiting for its first check-in.</p>
+            </div>
+            <span class="device-status-time" id="deviceStatusTime">No contact yet</span>
+        </section>
         <section class="cards" aria-label="Live status">
             <article class="card" id="doorCard">
                 <p class="kicker">Reed switch</p>
@@ -141,6 +149,19 @@
             return date.toLocaleString(undefined, { hour12: false });
         }
 
+        function age(iso) {
+            const timestamp = Date.parse(iso || '');
+            if (!Number.isFinite(timestamp)) return 'unknown';
+            const seconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
+            if (seconds < 60) return 'just now';
+            const minutes = Math.floor(seconds / 60);
+            if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'} ago`;
+            const hours = Math.floor(minutes / 60);
+            if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'} ago`;
+            const days = Math.floor(hours / 24);
+            return `${days} day${days === 1 ? '' : 's'} ago`;
+        }
+
         function grams(value) {
             if (value == null) return '—';
             const n = Number(value);
@@ -186,11 +207,23 @@
             view.mode = device.mode || 'AUTO';
             const observedMode = device.observed_mode ? ` Device reports ${device.observed_mode}.` : '';
             document.getElementById('modeMessage').textContent = `${modeSentence(view.mode)}${observedMode}`;
-            document.getElementById('deviceStatus').textContent = device.online
-                ? `Box online · Last contact ${fmt(device.last_seen)}${device.firmware_version ? ` · Firmware ${device.firmware_version}` : ''}`
-                : device.last_seen
-                    ? `Box offline · Last contact ${fmt(device.last_seen)}`
-                    : 'Waiting for the box to report telemetry';
+            const statusPanel = document.getElementById('deviceStatus');
+            const lastSeenTime = Date.parse(device.last_seen || '');
+            const hasContact = Number.isFinite(lastSeenTime);
+            const staleAfter = Number(device.stale_after_ms) || 30000;
+            const connected = Boolean(device.online) && hasContact && Date.now() - lastSeenTime <= staleAfter;
+            statusPanel.className = `device-status is-${connected ? 'online' : hasContact ? 'offline' : 'waiting'}`;
+            document.getElementById('deviceStatusTitle').textContent = connected
+                ? 'Box connected'
+                : hasContact ? 'Box offline' : 'Waiting for first connection';
+            document.getElementById('deviceStatusDetail').textContent = connected
+                ? `Last check-in ${age(device.last_seen)}.`
+                : hasContact
+                    ? `No check-in for ${age(device.last_seen)}. Check the box power, Wi-Fi, and server connection.`
+                    : 'The dashboard has not received a check-in. Confirm the ESP32 is powered and connected to Wi-Fi.';
+            document.getElementById('deviceStatusTime').textContent = hasContact
+                ? `Last contact · ${fmt(device.last_seen)}`
+                : 'No contact yet';
             document.getElementById('doorValue').textContent = state.lock_label || 'Unknown';
             document.getElementById('doorSub').textContent = state.updated_at
                 ? `Updated ${fmt(state.updated_at)}`
@@ -198,8 +231,11 @@
             document.getElementById('doorCard').classList.toggle('is-open', state.door_status === 'OPEN');
 
             document.getElementById('parcelValue').textContent = state.parcel_label || 'Unknown';
-            document.getElementById('weightValue').textContent = state.weight_grams == null ? '—' : `${grams(state.weight_grams)} g`;
-            document.getElementById('weightSub').textContent = state.updated_at ? 'Last reported weight' : 'Current parcel weight';
+            const weightAvailable = state.weight_valid !== false && state.weight_grams != null;
+            document.getElementById('weightValue').textContent = weightAvailable ? `${grams(state.weight_grams)} g` : '—';
+            document.getElementById('weightSub').textContent = weightAvailable
+                ? 'Latest load-cell reading'
+                : state.weight_valid === false ? 'Load-cell reading unavailable' : 'Waiting for first reading';
 
             const otp = data.rider_otp;
             const otpValue = document.getElementById('otpValue');

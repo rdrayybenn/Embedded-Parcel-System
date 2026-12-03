@@ -565,6 +565,59 @@ input:focus, select:focus {
     background: #171717;
 }
 
+.device-status {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    min-height: 92px;
+    padding: 1rem clamp(1rem, 2vw, 2rem);
+    border-bottom: 1px solid var(--line);
+    background: #171717;
+}
+
+.device-status-light {
+    flex: 0 0 0.8rem;
+    width: 0.8rem;
+    height: 0.8rem;
+    border-radius: 50%;
+    background: #82909b;
+    box-shadow: 0 0 0 5px rgba(130, 144, 155, 0.12);
+}
+
+.device-status-copy { min-width: 0; }
+.device-status-label {
+    margin: 0 0 0.2rem;
+    color: var(--muted);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+.device-status-copy strong { display: block; font-size: 1rem; }
+.device-status-copy p:last-child {
+    margin: 0.15rem 0 0;
+    color: var(--muted);
+    font-size: 0.82rem;
+}
+.device-status-time {
+    margin-left: auto;
+    color: var(--muted);
+    font-size: 0.78rem;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+.device-status.is-online .device-status-light {
+    background: #3bd39a;
+    box-shadow: 0 0 0 5px rgba(59, 211, 154, 0.12);
+}
+.device-status.is-offline {
+    background: linear-gradient(90deg, rgba(255, 91, 91, 0.1), #171717 70%);
+}
+.device-status.is-offline .device-status-light {
+    background: #ff6b6b;
+    box-shadow: 0 0 0 5px rgba(255, 107, 107, 0.13);
+}
+
 .card {
     padding: 1.2rem 1.3rem 1.35rem;
     border-right: 1px solid var(--line);
@@ -724,6 +777,8 @@ tr.alert td { background: rgba(255, 191, 71, 0.06); }
 
 @media (max-width: 680px) {
     .cards, .controls { grid-template-columns: 1fr; }
+    .device-status { align-items: flex-start; }
+    .device-status-time { max-width: 42%; line-height: 1.4; }
     .info-grid { grid-template-columns: 1fr; }
     .card { border-right: none; border-bottom: 1px solid var(--line); }
     .card:last-child { border-bottom: none; }

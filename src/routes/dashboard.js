@@ -82,6 +82,9 @@ async function boxState(req, events) {
     const online = !!lastSeen && now - lastSeen <= DEVICE_STALE_AFTER_MS;
     const doorStatus = current.door === 'OPEN' ? 'OPEN' : current.door === 'LOCKED' ? 'CLOSED' : null;
     const parcelPresent = typeof current.ir === 'boolean' ? current.ir : null;
+    const weightValid = typeof current.weight_valid === 'boolean'
+        ? current.weight_valid
+        : current.weight_g != null;
     const lastUnlock = config.last_unlock || null;
     const unlockResult = String(lastUnlock?.result || '').toUpperCase();
     const remoteStatus = unlockResult === 'OK' ? 'EXECUTED'
@@ -102,7 +105,8 @@ async function boxState(req, events) {
             lock_label: doorStatus === 'OPEN' ? 'Unlocked' : doorStatus === 'CLOSED' ? 'Locked' : 'Unknown',
             ir_parcel_present: parcelPresent,
             parcel_label: parcelPresent == null ? 'Unknown' : parcelPresent ? 'Parcel present' : 'Empty',
-            weight_grams: current.weight_g ?? null,
+            weight_grams: weightValid ? current.weight_g ?? null : null,
+            weight_valid: weightValid,
             updated_at: lastSeen ? new Date(lastSeen).toISOString() : null,
             last_event: latestEvent?.event_type || null,
         },
@@ -113,6 +117,7 @@ async function boxState(req, events) {
             firmware_version: null,
             mode: config.mode,
             observed_mode: current.mode || null,
+            stale_after_ms: DEVICE_STALE_AFTER_MS,
         },
         maintenance_test: config.last_test || null,
         rider_otp: otpSummary(current, otpSnapshot.val()),
