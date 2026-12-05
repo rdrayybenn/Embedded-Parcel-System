@@ -133,12 +133,12 @@ static const uint16_t MAX_QUEUE = 300;
 
 uint32_t CloudClient::nowEpoch() { time_t t = time(nullptr); return t > 1700000000 ? (uint32_t)t : 0; }
 
-void CloudClient::begin() {
+void CloudClient::begin(const char* ssid, const char* password) {
   LittleFS.begin(true);
   if (File f = LittleFS.open(Q_FILE, "r")) { while (f.available()) { if (f.readStringUntil('\n').length() > 2) _queued++; } f.close(); }
   WiFi.mode(WIFI_AP_STA);
   WiFi.setAutoReconnect(true);
-  WiFi.begin(STA_SSID, STA_PASS);
+  WiFi.begin(ssid, password);
   configTime(TZ_OFFSET_S, 0, "pool.ntp.org", "time.google.com");
   _client.setInsecure();                           // TODO: pin Cloudflare root CA with _client.setCACert() for production
   _http.setReuse(true);
@@ -290,6 +290,11 @@ void CloudClient::doSync() {
   if (r["rfid_uid"].is<const char*>()) { c.hasRfid = true; strlcpy(c.rfidUid, r["rfid_uid"], sizeof(c.rfidUid)); }
   if (r["passcode_hash"].is<const char*>()) { c.hasPass = true; strlcpy(c.passHash, r["passcode_hash"], sizeof(c.passHash)); }
   if (r["owner_name"].is<const char*>()) { c.hasName = true; strlcpy(c.ownerName, r["owner_name"], sizeof(c.ownerName)); }
+  if (r["wifi_ssid"].is<const char*>() && strlen(r["wifi_ssid"] | "") > 0) {
+    c.hasWifi = true;
+    strlcpy(c.staSsid, r["wifi_ssid"], sizeof(c.staSsid));
+    strlcpy(c.staPass, r["wifi_pass"] | "", sizeof(c.staPass));
+  }
   JsonObject u = r["unlock"].as<JsonObject>();
   if (!u.isNull()) { c.unlockId = u["id"]; c.unlockTtl = u["ttl_s"]; }
   JsonObject te = r["test"].as<JsonObject>();

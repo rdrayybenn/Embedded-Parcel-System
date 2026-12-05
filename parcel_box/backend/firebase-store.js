@@ -25,6 +25,8 @@ const defaultConfig = {
   rfid_uid: '',
   passcode_hash: '',
   owner_name: '',
+  sta_ssid: '',
+  sta_pass: '',
   unlock: null,
   test: null,
 };

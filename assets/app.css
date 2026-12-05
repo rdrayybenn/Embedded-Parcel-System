@@ -746,6 +746,12 @@ input:focus, select:focus {
 
 .control + .control { border-left: 1px solid var(--line); }
 
+.controls .control-wide {
+    grid-column: 1 / -1;
+    border-left: none;
+    border-top: 1px solid var(--line);
+}
+
 .control h3, .section-title {
     margin: 0 0 0.8rem;
     font-size: 0.78rem;

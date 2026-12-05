@@ -72,13 +72,14 @@ struct CloudCommands {
   bool hasRfid; char rfidUid[24];
   bool hasPass; char passHash[65];
   bool hasName; char ownerName[20];
+  bool hasWifi; char staSsid[33]; char staPass[65];
   uint32_t unlockId; uint16_t unlockTtl;
   uint32_t testId; char testTarget[12];
 };
 
 class CloudClient {
  public:
-  void begin();                                    // STA connect + NTP + background task (core 0)
+  void begin(const char* ssid, const char* password); // STA connect + NTP + background task (core 0)
   void setTelemetry(const Telemetry& t);
   void requestAutoMode();
   bool pushEvent(const EventRecord& e);

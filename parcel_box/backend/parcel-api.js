@@ -165,6 +165,7 @@ module.exports = function parcelApi({ requireOwner } = {}) {
       rfid_uid: config.rfid_uid,
       passcode_hash: config.passcode_hash,
       owner_name: config.owner_name || '',
+      ...(config.sta_ssid ? { wifi_ssid: config.sta_ssid, wifi_pass: config.sta_pass || '' } : {}),
       unlock: config.unlock
         ? { id: config.unlock.id, ttl_s: Math.max(0, Math.round((config.unlock.expires - now) / 1000)) }
         : null,

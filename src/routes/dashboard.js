@@ -171,6 +171,10 @@ router.get('/logs', asyncHandler(async (req, res) => {
         return res.send(lines.join('\r\n'));
     }
 
+    if (String(req.query.format || '').toLowerCase() === 'all') {
+        return res.json({ logs: filtered.rows.slice(0, 5000) });
+    }
+
     const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
     const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 25));
     const total = filtered.rows.length;
@@ -217,6 +221,31 @@ router.post('/rfid', asyncHandler(async (req, res) => {
         SELECT id, name, email, assigned_rfid_uid, created_at FROM users WHERE id = ?
     `).get(req.user.id);
     return res.json({ user: publicUser(user) });
+}));
+
+router.get('/preferences/wifi', asyncHandler(async (req, res) => {
+    const config = await getConfig();
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ sta_ssid: config.sta_ssid || '' });
+}));
+
+router.post('/preferences/wifi', asyncHandler(async (req, res) => {
+    const ssid = req.body?.sta_ssid;
+    const password = req.body?.sta_pass;
+    const ssidBytes = typeof ssid === 'string' ? Buffer.byteLength(ssid, 'utf8') : 0;
+    const passwordBytes = typeof password === 'string' ? Buffer.byteLength(password, 'utf8') : -1;
+    if (typeof ssid !== 'string' || ssidBytes < 1 || ssidBytes > 32 || /[\u0000-\u001f\u007f]/.test(ssid)) {
+        return res.status(400).json({ error: 'STA_SSID must be 1-32 bytes and contain no control characters' });
+    }
+    if (typeof password !== 'string' || /[\u0000-\u001f\u007f]/.test(password)
+        || (passwordBytes !== 0 && (passwordBytes < 8 || passwordBytes > 64))
+        || (passwordBytes === 64 && !/^[0-9a-fA-F]{64}$/.test(password))) {
+        return res.status(400).json({ error: 'STA_PASS must be empty for an open network, 8-63 characters, or a 64-character hexadecimal key' });
+    }
+
+    await deviceRef.child('config').update({ sta_ssid: ssid, sta_pass: password });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ ok: true, message: 'Saved. The ESP32 will apply these settings on its next sync and may briefly disconnect.' });
 }));
 
 router.post('/remote-unlock', asyncHandler(async (req, res) => {

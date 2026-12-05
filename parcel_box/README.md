@@ -14,7 +14,7 @@ Edit `ESP32_ParcelBox/Config.h` (Wi-Fi, `DEVICE_KEY`, `PASS_SALT`) before flashi
 ## Firebase RTDB and dashboard
 The root Express app hosts the ESP32-compatible `/api/device/sync` and `/api/device/events` routes and the owner dashboard. Firebase RTDB stores box state, event history, and device configuration/commands. SQLite remains in use for dashboard accounts and profiles. Full dashboard and control access requires an account whose registered RFID UID matches the box's configured owner UID; other visitors can only view the static public information pages.
 
-From the repository root, install dependencies and start the app with `npm install` and `npm start`. The default local address is `http://127.0.0.1:8080`; configure the Cloudflare Tunnel to forward to that address. The ESP32 `SERVER_BASE` should be the public HTTPS origin, without an `/api` suffix.
+From the repository root, install dependencies and start the app with `npm install` and `npm start`. The default local address is `http://127.0.0.1:8080`; configure the Cloudflare Tunnel to forward to that address. The ESP32 `SERVER_BASE` should be the public HTTPS origin, without an `/api` suffix. The dashboard Preferences form can update `STA_SSID` and `STA_PASS`; the ESP32 receives them through its authenticated sync and persists them in `Preferences` before reconnecting.
 
 Add these values to the root `.env` file (the Firebase URL is already included if `server.js` creates a new `.env`):
 
@@ -73,4 +73,4 @@ Use the separate `HX711Calibration/HX711Calibration.ino` sketch on the Uno with 
 - Calibrate `LOADCELL_SCALE` (Pins.h) with a known weight; the tare offset is saved in EEPROM (use Maintenance → TARE with the box empty). Set `IR_ACTIVE_LOW` to match your IR module.
 - **Security gap in the spec:** anyone in range of the AP can generate OTPs and open the box. I rate-limit (1 batch/15 s) and serve the portal on the AP side only, but you should give the AP password only to riders, or require the rider to confirm a tracking number.
 - TLS uses `setInsecure()`; pin the Cloudflare root CA for production. The main app uses its signed-in owner middleware; the standalone backend example denies owner routes unless real authentication is supplied.
-- PDF export is left to the client (print stylesheet or jsPDF); CSV export is server-side.
+- PDF export uses the browser print dialog with a print-ready report; choose “Save as PDF”. CSV export remains server-side.

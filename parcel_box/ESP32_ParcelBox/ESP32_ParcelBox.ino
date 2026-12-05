@@ -26,7 +26,7 @@ LockController lockCtl(reed, relay, uno);
 Preferences prefs;
 
 SystemMode currentMode = MODE_AUTO;
-String ownerUid, ownerPassHash, ownerName;
+String ownerUid, ownerPassHash, ownerName, staSsid, staPass;
 float lastWeight = 0;
 bool lastIr = false, lastWeightValid = false;
 uint32_t lastUnlockId = 0, lastTestId = 0;
@@ -35,6 +35,7 @@ uint8_t failCount = 0;
 uint32_t lockoutUntil = 0, tPeriodic = 0, tTel = 0, tSens = 0, sleepStartMs = 0, sleepStartEpoch = 0;
 bool unoSleeping = false, periodicFlag = false, tareAwaitingSensors = false, tareAwaitingReply = false;
 bool physicalWakeAutoPending = false;
+bool wifiPrefsSet = false;
 
 const char* modeName(SystemMode m) { return m == MODE_AUTO ? "AUTO" : m == MODE_MAINTENANCE ? "MAINTENANCE" : "SLEEP"; }
 SystemMode parseMode(const char* s) { return !strcmp(s, "MAINTENANCE") ? MODE_MAINTENANCE : !strcmp(s, "SLEEP") ? MODE_SLEEP : MODE_AUTO; }
@@ -197,6 +198,21 @@ void handleCloud() {
   if (c.hasRfid) { String u = c.rfidUid; u.toUpperCase(); if (u != ownerUid) { ownerUid = u; prefs.putString("uid", u); } }
   if (c.hasName) { String n = c.ownerName; if (n.length() && n != ownerName) { ownerName = n; prefs.putString("on", n); lockCtl.setOwnerName(n.c_str()); } }
   if (c.hasPass && String(c.passHash) != ownerPassHash) { ownerPassHash = c.passHash; prefs.putString("ph", ownerPassHash); }
+  if (c.hasWifi) {
+    bool changed = String(c.staSsid) != staSsid || String(c.staPass) != staPass;
+    if (!wifiPrefsSet || changed) {
+      staSsid = c.staSsid;
+      staPass = c.staPass;
+      prefs.putString("sta_ssid", staSsid);
+      prefs.putString("sta_pass", staPass);
+      wifiPrefsSet = true;
+    }
+    if (changed) {
+      DBG("[wifi] applying dashboard Wi-Fi configuration\n");
+      WiFi.disconnect(false, false);
+      WiFi.begin(staSsid.c_str(), staPass.c_str());
+    }
+  }
 
   if (c.unlockId && c.unlockId != lastUnlockId) {   // one-shot remote unlock (valid 2 min, enforced by server TTL)
     lastUnlockId = c.unlockId;
@@ -302,10 +318,13 @@ void setup() {
   ownerUid = prefs.getString("uid", DEFAULT_OWNER_UID);
   ownerPassHash = prefs.getString("ph", "");
   ownerName = prefs.getString("on", "Owner");
+  staSsid = prefs.getString("sta_ssid", STA_SSID);
+  staPass = prefs.getString("sta_pass", STA_PASS);
+  wifiPrefsSet = prefs.isKey("sta_ssid") && prefs.isKey("sta_pass");
   physicalWakeAutoPending = prefs.getBool("wake_auto_pending", false);
   lockCtl.setOwnerName(ownerName.c_str());
   uno.begin();
-  cloud.begin();                                    // sets WIFI_AP_STA + STA connect + NTP + cloud task
+  cloud.begin(staSsid.c_str(), staPass.c_str());    // sets WIFI_AP_STA + STA connect + NTP + cloud task
   if (physicalWakeAutoPending) cloud.requestAutoMode();
   portal.begin();                                   // SoftAP + captive portal on 192.168.4.1
   Serial.printf("ParcelBox ESP32 ready (reset reason %d; 1=power-on, 15=BROWNOUT)\n", (int)esp_reset_reason());
